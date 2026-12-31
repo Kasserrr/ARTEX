@@ -129,6 +129,23 @@ func TextLimit(t Transport) int {
 	return DefaultTextLimit
 }
 
+// ChatTypeHinter may be implemented by a Transport whose chat ids tell what
+// kind of chat they name, so a chat that never sent a message still has a type.
+type ChatTypeHinter interface {
+	// ChatTypeOf returns ChatTypePrivate, another type for a shared chat, or
+	// "" when the id does not tell.
+	ChatTypeOf(chatID string) string
+}
+
+// ChatTypeOf returns the chat type t reads from a chat id, or "" when t does
+// not know. It decides where a message is sent, never who may press a button.
+func ChatTypeOf(t Transport, chatID string) string {
+	if h, ok := t.(ChatTypeHinter); ok {
+		return h.ChatTypeOf(chatID)
+	}
+	return ""
+}
+
 var registry = map[string]Transport{
 	KindTelegram: telegramTransport{},
 }

@@ -12,6 +12,12 @@ All notable changes to this project are documented in this file. The format is b
 
 - **Console and API on separate hosts, with a Cloudflare Workers build of the console.** `npm run build:cf` and `npm run deploy:cf` in `web/` build the console with the API origin from `NEXT_PUBLIC_API_BASE` and deploy it as a static site (`web/wrangler.jsonc`). `ARTEX_CORS_ORIGINS` lists the exact origins that may call the API and open its WebSocket, and the optional `ARTEX_API_ONLY` / `-api-only` turns the embedded console off. Without these settings nothing changes: the server delivers the console and accepts only its own origin. See "Split deployment" in the README.
 
+- **Egress approvals from the chat bot.** With `ARTEX_SANDBOX=required`, a target-gate request in Telegram has a third button, **Allow + Egress**, which pins the target and opens the task's sandbox egress to exactly the host and addresses the message lists, in one transaction (the same path as the web UI's option). A destination the sandbox proxy refused is now sent to the chat too, with **Allow Egress** (that one host or address, on that one port) and **Dismiss** (not asked again for this task). Neither needs a restart, and the planner is told to retry. The buttons are withheld for private, loopback, link-local, metadata and management addresses, for address-change warnings and for anything a block rule covers, and the checks run again when a button is pressed. Adds the table `chat_bridge_egress_prompts`.
+
+### Changed
+
+- **The chat bot sends the approval requests of every active task.** They used to reach only a chat that had selected the task with `/task <id>`. Now each allowed chat where someone can press a button gets them; `/task` still selects the task for commands and messages. **Check your allowlist before upgrading:** every allowed chat, and every member of an allowed group, now sees the requests of all active tasks, including those already waiting.
+
 ## [0.7.3] - 2026-12-30
 
 ### Added

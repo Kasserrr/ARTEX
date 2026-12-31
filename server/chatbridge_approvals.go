@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -22,13 +23,16 @@ import (
 	"github.com/Autumn-27/artex/chatbridge"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/sandbox"
 )
 
 // Remote approvals of the chat bridges (issue #5, part 3). A pending
-// interception request of a task is pushed to every chat that selected the
-// task, with Allow and Block buttons. A press goes through the same
-// Interceptor.Decide as the web UI's buttons, with the chat user recorded as
-// the approver.
+// interception request of an active task is pushed to every allowed chat where
+// someone can press, with Allow and Block buttons, and for a pinned target in
+// required sandbox mode also "Allow + Egress". A press goes through the same
+// decideWithEgress as the web UI's buttons, with the chat user recorded as the
+// approver. Sandbox egress denials are pushed by the same loop
+// (chatbridge_egress.go).
 //
 // The buttons carry a one-time nonce: 16 random bytes, of which only the
 // SHA-256 is stored (chat_bridge_approvals). A press counts once, from the
@@ -48,8 +52,12 @@ const (
 	chatBridgeApprovalBatch = 20
 	// chatBridgeApprovalExcerpt caps the request excerpt (share_text only).
 	chatBridgeApprovalExcerpt = 300
-	// callback data: "ap:<nonce>:<a|d>"
+	// callback data: "ap:<nonce>:<a|d|e>"
 	approvalDataPrefix = "ap"
+
+	approvalAllow       byte = 'a'
+	approvalDeny        byte = 'd'
+	approvalAllowEgress byte = 'e'
 )
 
 // runChatBridgeApprovals pushes and closes approval messages until ctx ends.
@@ -75,15 +83,45 @@ func (s *Server) chatBridgeApprovalTick(ctx context.Context, kind string) {
 	if err != nil {
 		return // off, not configured, or unreadable: the poller reports it
 	}
+	chats := s.pushableChats(ctx, kind, tr, b)
 	s.closeChatBridgeApprovals(ctx, kind, tr, cfg)
-	s.pushChatBridgeApprovals(ctx, kind, tr, cfg, b)
+	s.pushChatBridgeApprovals(ctx, kind, tr, cfg, b, chats)
+	// Prompts sent before the sandbox was switched off are still closed.
+	s.closeChatBridgeEgressPrompts(ctx, kind, tr, cfg)
+	if s.sandboxMode == sandbox.ModeRequired {
+		s.pushChatBridgeEgressPrompts(ctx, kind, tr, cfg, b, chats)
+	}
 }
 
-func (s *Server) pushChatBridgeApprovals(ctx context.Context, kind string, tr chatbridge.Transport, cfg map[string]any, b *db.ChatBridge) {
+// pushableChats lists the allowed chats where someone can press a button: a
+// private chat, and a shared chat (or one of unknown type) only when at least
+// one user is allowed. The type comes from the chat's last /task, or from its
+// id when the transport can tell. It decides only where a push is sent: who may
+// press is checked against the type the update itself carries.
+func (s *Server) pushableChats(ctx context.Context, kind string, tr chatbridge.Transport, b *db.ChatBridge) []db.ChatBridgeTarget {
+	if len(b.AllowedChats) == 0 {
+		return nil
+	}
+	types, err := s.m.PG().ChatBridgeChatTypes(ctx, kind)
+	if err != nil {
+		log.Printf("%s read chat types: %v", chatBridgeLogTag(kind), err)
+	}
+	var out []db.ChatBridgeTarget
+	for _, id := range b.AllowedChats {
+		typ := types[id]
+		if typ == "" {
+			typ = chatbridge.ChatTypeOf(tr, id)
+		}
+		if typ == chatbridge.ChatTypePrivate || len(b.AllowedUsers) > 0 {
+			out = append(out, db.ChatBridgeTarget{ChatID: id, ChatType: typ})
+		}
+	}
+	return out
+}
+
+func (s *Server) pushChatBridgeApprovals(ctx context.Context, kind string, tr chatbridge.Transport, cfg map[string]any, b *db.ChatBridge, chats []db.ChatBridgeTarget) {
 	tag := chatBridgeLogTag(kind)
-	// Push only where someone can press: an allowed chat, and for a group
-	// (or a chat of unknown type) only when at least one user is allowed.
-	pushes, err := s.m.PG().ChatBridgeApprovalsToPush(ctx, kind, b.AllowedChats, len(b.AllowedUsers) > 0, chatBridgeApprovalBatch)
+	pushes, err := s.m.PG().ChatBridgeApprovalsToPush(ctx, kind, chats, chatBridgeApprovalBatch)
 	if err != nil {
 		log.Printf("%s list approval requests to push: %v", tag, err)
 		return
@@ -94,20 +132,17 @@ func (s *Server) pushChatBridgeApprovals(ctx context.Context, kind string, tr ch
 			log.Printf("%s approval nonce: %v", tag, err)
 			return
 		}
-		text, allowOK := s.approvalMessageForTransport(tr, p, b.ShareText)
-		nonceHash := approvalNonceHash(nonce)
-		rows := [][]chatbridge.Button{{
-			{Text: "Allow", Data: approvalData(nonce, true)},
-			{Text: "Block", Data: approvalData(nonce, false)},
-		}}
-		if !allowOK {
-			// Domain-separate block-only nonces so a forged ":a" callback can
-			// never approve a push that withheld the Allow button.
-			nonceHash = approvalBlockOnlyNonceHash(nonce)
-			rows = [][]chatbridge.Button{{
-				{Text: "Block", Data: approvalData(nonce, false)},
-			}}
+		if t, ok := s.m.Task(p.TaskID); ok {
+			p.TaskTitle = s.bridgeTaskTitle(t, b.ShareText)
 		}
+		p.EgressOffer = s.chatEgressTargetOffer(ctx, p)
+		text, allowOK := s.approvalMessageForTransport(tr, p, b.ShareText)
+		if !allowOK && len(p.EgressOffer) > 0 {
+			// Without Allow there is no Allow + Egress: do not announce it.
+			p.EgressOffer = nil
+			text, allowOK = s.approvalMessageForTransport(tr, p, b.ShareText)
+		}
+		nonceHash, rows := approvalButtons(nonce, allowOK, len(p.EgressOffer) > 0)
 		id, created, err := s.m.PG().CreateChatBridgeApproval(ctx, kind, p.ChatID, p.PendingID, nonceHash, text, time.Now().Add(chatBridgeApprovalTTL))
 		if err != nil {
 			log.Printf("%s record approval push of request %d: %v", tag, p.PendingID, err)
@@ -159,10 +194,27 @@ func (s *Server) closeChatBridgeApprovals(ctx context.Context, kind string, tr c
 	}
 }
 
-// bridgeApprovalPress handles a press on Allow or Block.
+// approvalButtons returns the buttons of a push and the nonce hash to store for
+// them. The hash names the highest action offered (approvalSpendableHashes), so
+// a forged callback for an action that was withheld matches no row.
+func approvalButtons(nonce string, allowOK, egressOK bool) (nonceHash string, rows [][]chatbridge.Button) {
+	block := chatbridge.Button{Text: "Block", Data: approvalData(nonce, approvalDeny)}
+	if !allowOK {
+		return approvalBlockOnlyNonceHash(nonce), [][]chatbridge.Button{{block}}
+	}
+	rows = [][]chatbridge.Button{{{Text: "Allow", Data: approvalData(nonce, approvalAllow)}, block}}
+	if !egressOK {
+		return approvalNonceHash(nonce), rows
+	}
+	return approvalEgressNonceHash(nonce), append(rows, []chatbridge.Button{
+		{Text: "Allow + Egress", Data: approvalData(nonce, approvalAllowEgress)},
+	})
+}
+
+// bridgeApprovalPress handles a press on Allow, Block or Allow + Egress.
 func (s *Server) bridgeApprovalPress(ctx context.Context, req chatbridge.Request) chatbridge.CallbackReply {
 	tag := chatBridgeLogTag(req.Kind)
-	nonce, allow, ok := parseApprovalData(req.Args)
+	nonce, action, ok := parseApprovalData(req.Args)
 	if !ok || s.m.interceptor == nil {
 		return chatbridge.CallbackReply{Toast: "This button is not recognized."}
 	}
@@ -177,13 +229,7 @@ func (s *Server) bridgeApprovalPress(ctx context.Context, req chatbridge.Request
 		return chatbridge.CallbackReply{Toast: "This button no longer works. Decide in ARTEX."}
 	}
 	by := bridgeApprover(req)
-	var a *db.ChatBridgeApproval
-	if allow {
-		a, err = s.m.PG().UseChatBridgeApproval(ctx, req.Kind, req.ChatID, req.MessageID, approvalNonceHash(nonce), by, b.ConfigVersion)
-	} else {
-		hashes := []string{approvalBlockOnlyNonceHash(nonce), approvalNonceHash(nonce)}
-		a, err = s.m.PG().UseChatBridgeApprovalHashes(ctx, req.Kind, req.ChatID, req.MessageID, hashes, by, b.ConfigVersion)
-	}
+	a, err := s.m.PG().UseChatBridgeApprovalHashes(ctx, req.Kind, req.ChatID, req.MessageID, approvalSpendableHashes(action, nonce), by, b.ConfigVersion)
 	if err != nil {
 		log.Printf("%s check approval button in chat %s: %v", tag, req.ChatID, err)
 		return chatbridge.CallbackReply{Toast: "Could not check the button. Try again."}
@@ -192,13 +238,26 @@ func (s *Server) bridgeApprovalPress(ctx context.Context, req chatbridge.Request
 		// Unknown, used, expired, or pressed in another chat or message.
 		return chatbridge.CallbackReply{Toast: "This button no longer works. Decide in ARTEX."}
 	}
+	allow, egress := action != approvalDeny, action == approvalAllowEgress
 	verb := map[bool]string{true: "Allowed", false: "Blocked"}[allow]
+	var guard func(*sql.Tx, int64, db.InterceptTarget) error
+	if egress {
+		guard = func(tx *sql.Tx, taskID int64, t db.InterceptTarget) error {
+			return s.chatEgressTargetGuard(ctx, tx, taskID, t, a.MessageText)
+		}
+	}
 	var outcome string
-	err = s.m.interceptor.Decide(a.PendingID, allow, by, "chat "+req.Kind+":"+req.ChatID)
+	granted, grantErr, err := s.decideWithEgress(a.PendingID, allow, egress, egress, by, "chat "+req.Kind+":"+req.ChatID, guard)
 	switch {
 	case err == nil:
+		if len(granted) > 0 {
+			verb += " with egress (" + strings.Join(granted, ", ") + ")"
+		}
 		outcome = verb + " by " + bridgeUserLabel(req) + "."
 		log.Printf("%s user %s in chat %s %s approval request %d", tag, req.UserID, req.ChatID, strings.ToLower(verb), a.PendingID)
+	case grantErr != nil:
+		log.Printf("%s egress grant of approval request %d from chat %s: %v", tag, a.PendingID, req.ChatID, grantErr)
+		outcome = "Could not allow with egress: the egress grant was refused or not written. The request is still pending. Decide in ARTEX."
 	case errors.Is(err, intercept.ErrAlreadyDecided):
 		outcome = "Already decided in ARTEX."
 	case errors.Is(err, db.ErrTargetPinEmpty):
@@ -248,7 +307,11 @@ func formatApprovalMessage(p db.ChatBridgePush, share bool, secrets []db.TaskSec
 		limit = chatbridge.DefaultTextLimit
 	}
 	var body strings.Builder
-	fmt.Fprintf(&body, "Approval needed · task #%s\nTool: %s", p.TaskID, oneLine(p.ToolName))
+	fmt.Fprintf(&body, "Approval needed · task #%s", p.TaskID)
+	if p.TaskTitle != "" {
+		fmt.Fprintf(&body, " · %s", oneLine(p.TaskTitle))
+	}
+	fmt.Fprintf(&body, "\nTool: %s", oneLine(p.ToolName))
 	if p.AgentName != "" {
 		fmt.Fprintf(&body, " · %s", oneLine(p.AgentName))
 	}
@@ -256,6 +319,9 @@ func formatApprovalMessage(p db.ChatBridgePush, share bool, secrets []db.TaskSec
 	if p.TargetKey != "" {
 		fmt.Fprintf(&body, "\nTarget: %s", oneLine(p.TargetKey))
 		hasPinDetails = appendApprovalTargets(&body, p.Audit)
+		if len(p.EgressOffer) > 0 {
+			body.WriteString("\n" + egressOfferLine(p.EgressOffer))
+		}
 	}
 	risk := intercept.ScoreRisk(p.ToolName, p.ToolInput)
 	fmt.Fprintf(&body, "\nRisk: %s (%d)", risk.Level, risk.Score)
@@ -640,20 +706,42 @@ func approvalBlockOnlyNonceHash(nonce string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func approvalData(nonce string, allow bool) string {
-	return approvalDataPrefix + ":" + nonce + ":" + map[bool]string{true: "a", false: "d"}[allow]
+func approvalEgressNonceHash(nonce string) string {
+	sum := sha256.Sum256([]byte("e:" + nonce))
+	return hex.EncodeToString(sum[:])
 }
 
-func parseApprovalData(data string) (nonce string, allow, ok bool) {
+// approvalSpendableHashes lists the stored hashes a press on action may spend:
+// those of pushes that offered the action. A push stores the hash of the
+// highest action it offered, so Block spends any of the three, Allow not the
+// block-only one, and Allow + Egress only its own.
+func approvalSpendableHashes(action byte, nonce string) []string {
+	hashes := []string{approvalEgressNonceHash(nonce)}
+	switch action {
+	case approvalAllowEgress:
+		return hashes
+	case approvalAllow:
+		return append(hashes, approvalNonceHash(nonce))
+	case approvalDeny:
+		return append(hashes, approvalNonceHash(nonce), approvalBlockOnlyNonceHash(nonce))
+	}
+	return nil
+}
+
+func approvalData(nonce string, action byte) string {
+	return approvalDataPrefix + ":" + nonce + ":" + string(rune(action))
+}
+
+func parseApprovalData(data string) (nonce string, action byte, ok bool) {
+	return parseButtonData(data, approvalDataPrefix, "ade")
+}
+
+// parseButtonData splits "<prefix>:<nonce>:<action>" and checks that the action
+// is one of actions.
+func parseButtonData(data, prefix, actions string) (nonce string, action byte, ok bool) {
 	parts := strings.Split(data, ":")
-	if len(parts) != 3 || parts[0] != approvalDataPrefix || len(parts[1]) != 22 {
-		return "", false, false
+	if len(parts) != 3 || parts[0] != prefix || len(parts[1]) != 22 || len(parts[2]) != 1 || !strings.Contains(actions, parts[2]) {
+		return "", 0, false
 	}
-	switch parts[2] {
-	case "a":
-		return parts[1], true, true
-	case "d":
-		return parts[1], false, true
-	}
-	return "", false, false
+	return parts[1], parts[2][0], true
 }

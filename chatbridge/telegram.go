@@ -163,6 +163,20 @@ func (telegramTransport) ValidateChatID(id string) error {
 	return nil
 }
 
+// ChatTypeOf reads the type of a chat from its id: Telegram gives a private
+// chat the user's own id, a positive number, and every shared chat a negative
+// one (the rule of migration 0020).
+func (telegramTransport) ChatTypeOf(id string) string {
+	shared := strings.HasPrefix(id, "-")
+	if !telegramUserIDRe.MatchString(strings.TrimPrefix(id, "-")) {
+		return ""
+	}
+	if shared {
+		return "group"
+	}
+	return ChatTypePrivate
+}
+
 type telegramUser struct {
 	ID        int64  `json:"id"`
 	IsBot     bool   `json:"is_bot"`

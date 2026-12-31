@@ -431,6 +431,48 @@ func interceptPageParams(q url.Values) (int, int) {
 	return page, size
 }
 
+// decideWithEgress settles one pending request for a human, with an optional
+// egress grant for the target it pins. The web UI (one request or a batch) and
+// the chat bridges share it: the pin, the grant and the status commit together,
+// and a grant that fails rolls the decision back, so the request stays pending.
+//
+// requireGrant makes a request without a task an error instead of an approval
+// that grants nothing. guard, when set, may refuse the target before anything
+// is granted. grantErr is the reason a grant was refused or not written; err is
+// then set too, with a text that is safe to show.
+func (s *Server) decideWithEgress(id int64, allowed, allowEgress, requireGrant bool, approver, addr string,
+	guard func(tx *sql.Tx, taskID int64, target db.InterceptTarget) error,
+) (granted []string, grantErr, err error) {
+	var grantedTaskID int64
+	err = s.m.interceptor.DecideBeforeRelease(id, allowed, approver, addr, func(tx *sql.Tx, taskID int64, target db.InterceptTarget) error {
+		if !allowEgress || !allowed {
+			return nil
+		}
+		if taskID <= 0 {
+			if !requireGrant {
+				return nil
+			}
+			grantErr = errors.New("the request is not tied to a task")
+		}
+		if grantErr == nil && guard != nil {
+			grantErr = guard(tx, taskID, target)
+		}
+		if grantErr == nil {
+			granted, grantErr = s.grantPinnedTarget(tx, taskID, target)
+		}
+		if grantErr != nil {
+			granted = nil
+			return errors.New(egressGrantErrorLabel)
+		}
+		grantedTaskID = taskID
+		return nil
+	})
+	if err == nil && len(granted) > 0 {
+		s.resetTaskFrontierGate(strconv.FormatInt(grantedTaskID, 10))
+	}
+	return granted, grantErr, err
+}
+
 func (s *Server) interceptDecide(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(r, "id")
 	if !ok {
@@ -454,21 +496,8 @@ func (s *Server) interceptDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	// On a target request "allowed" pins the addresses the request displayed.
 	// Every human decision records who took it and from where.
-	var granted []string
-	var grantedTaskID int64
-	var grantErr error
-	err := s.m.interceptor.DecideBeforeRelease(id, req.Decision == "allowed", s.approver(r), clientIP(r, s.trustedProxies), func(tx *sql.Tx, taskID int64, target db.InterceptTarget) error {
-		if !(req.AllowEgress && req.Decision == "allowed") || taskID <= 0 {
-			return nil
-		}
-		granted, grantErr = s.grantPinnedTarget(tx, taskID, target)
-		if grantErr != nil {
-			granted = nil
-			return fmt.Errorf("%s", egressGrantErrorLabel)
-		}
-		grantedTaskID = taskID
-		return nil
-	})
+	allowed := req.Decision == "allowed"
+	granted, grantErr, err := s.decideWithEgress(id, allowed, req.AllowEgress, false, s.approver(r), clientIP(r, s.trustedProxies), nil)
 	if err != nil {
 		if errors.Is(err, intercept.ErrAlreadyDecided) {
 			writeErr(w, 409, err.Error())
@@ -482,14 +511,11 @@ func (s *Server) interceptDecide(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if len(granted) > 0 && grantedTaskID > 0 {
-		s.resetTaskFrontierGate(strconv.FormatInt(grantedTaskID, 10))
-	}
 	resp := map[string]any{"ok": true}
-	if req.Decision == "allowed" && s.sandboxMode == sandbox.ModeRequired {
+	if allowed && s.sandboxMode == sandbox.ModeRequired {
 		resp["sandbox_egress_note"] = sandboxGateApprovalNote
 	}
-	if req.AllowEgress && req.Decision == "allowed" {
+	if req.AllowEgress && allowed {
 		applyEgressGrant(resp, granted, grantErr)
 	}
 	writeJSON(w, 200, resp)
@@ -550,29 +576,12 @@ func (s *Server) interceptBatchDecide(w http.ResponseWriter, r *http.Request) {
 	decided := 0
 	for _, id := range ids {
 		res := batchDecideResult{ID: id, OK: true}
-		var granted []string
-		var grantedTaskID int64
-		err := s.m.interceptor.DecideBeforeRelease(id, req.Decision == "allowed", approver, addr, func(tx *sql.Tx, taskID int64, target db.InterceptTarget) error {
-			if !(req.AllowEgress && req.Decision == "allowed") || taskID <= 0 {
-				return nil
-			}
-			var err error
-			granted, err = s.grantPinnedTarget(tx, taskID, target)
-			if err != nil {
-				granted = nil
-				return fmt.Errorf("%s", egressGrantErrorLabel)
-			}
-			grantedTaskID = taskID
-			return nil
-		})
+		granted, _, err := s.decideWithEgress(id, req.Decision == "allowed", req.AllowEgress, false, approver, addr, nil)
 		if err != nil {
 			res.OK, res.Error = false, err.Error()
 		} else {
 			decided++
 			res.EgressGranted = granted
-			if len(granted) > 0 && grantedTaskID > 0 {
-				s.resetTaskFrontierGate(strconv.FormatInt(grantedTaskID, 10))
-			}
 		}
 		results = append(results, res)
 	}

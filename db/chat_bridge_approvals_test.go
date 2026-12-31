@@ -32,30 +32,50 @@ func TestChatBridgeApprovalLifecycle(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM intercept_pending WHERE id=$1`, pending) })
 
-	// Nothing to push until a chat selects the task.
-	if got, err := d.ChatBridgeApprovalsToPush(ctx, kind, []string{"100"}, false, 10); err != nil || len(got) != 0 {
-		t.Fatalf("before selection: %+v %v", got, err)
-	}
-	if err := d.SetChatBridgeTask(ctx, kind, "100", "private", task.ID); err != nil {
-		t.Fatal(err)
-	}
-	// A group that selected the same task is pushed to only when groups can
-	// act (some user is allowed), and no chat outside the allowlist is.
-	if err := d.SetChatBridgeTask(ctx, kind, "-100", "supergroup", task.ID); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		chats  []string
-		groups bool
-		want   int
-	}{{[]string{"100", "-100"}, true, 2}, {[]string{"100", "-100"}, false, 1}, {[]string{"-100"}, false, 0}, {nil, true, 0}} {
-		if got, err := d.ChatBridgeApprovalsToPush(ctx, kind, c.chats, c.groups, 10); err != nil || len(got) != c.want {
-			t.Fatalf("to push for %v groups=%v = %+v %v, want %d", c.chats, c.groups, got, err, c.want)
+	// The request of an active task goes to every chat the caller passes, with
+	// the type it passed, whether or not the chat ran /task. The database is
+	// shared, so only this task's request is counted.
+	private := []ChatBridgeTarget{{ChatID: "100", ChatType: "private"}}
+	toPush := func(chats []ChatBridgeTarget) []ChatBridgePush {
+		t.Helper()
+		all, err := d.ChatBridgeApprovalsToPush(ctx, kind, chats, 1000)
+		if err != nil {
+			t.Fatal(err)
 		}
+		var mine []ChatBridgePush
+		for _, p := range all {
+			if p.TaskID == taskID {
+				mine = append(mine, p)
+			}
+		}
+		return mine
 	}
-	got, err := d.ChatBridgeApprovalsToPush(ctx, kind, []string{"100"}, false, 10)
-	if err != nil || len(got) != 1 || got[0].PendingID != pending || got[0].ChatID != "100" || got[0].ChatType != "private" || got[0].ToolName != "bash" {
-		t.Fatalf("to push = %+v %v", got, err)
+	if got := toPush(nil); len(got) != 0 {
+		t.Fatalf("to push without chats = %+v", got)
+	}
+	if got := toPush(append([]ChatBridgeTarget{{ChatID: "-100", ChatType: "supergroup"}}, private...)); len(got) != 2 {
+		t.Fatalf("to push to two chats = %+v", got)
+	}
+	got := toPush(private)
+	if len(got) != 1 || got[0].PendingID != pending || got[0].ChatID != "100" || got[0].ChatType != "private" || got[0].ToolName != "bash" {
+		t.Fatalf("to push = %+v", got)
+	}
+	// A finished or archived task has nothing to decide any more.
+	for _, c := range []struct{ name, set, reset string }{
+		{"done", `status='done'`, `status='running'`},
+		{"failed", `status='failed'`, `status='running'`},
+		{"timeout", `status='timeout'`, `status='running'`},
+		{"archived", `archived_at=NOW()`, `archived_at=NULL`},
+	} {
+		if _, err := d.Exec(`UPDATE tasks SET `+c.set+` WHERE id=$1`, task.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := toPush(private); len(got) != 0 {
+			t.Fatalf("to push for a task that is %s = %+v", c.name, got)
+		}
+		if _, err := d.Exec(`UPDATE tasks SET `+c.reset+` WHERE id=$1`, task.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	id, created, err := d.CreateChatBridgeApproval(ctx, kind, "100", pending, "hash-1", "Approval needed", time.Now().Add(time.Hour))
@@ -66,7 +86,7 @@ func TestChatBridgeApprovalLifecycle(t *testing.T) {
 	if _, created, err := d.CreateChatBridgeApproval(ctx, kind, "100", pending, "hash-2", "again", time.Now().Add(time.Hour)); err != nil || created {
 		t.Fatalf("second create = %v %v", created, err)
 	}
-	if got, _ := d.ChatBridgeApprovalsToPush(ctx, kind, []string{"100"}, false, 10); len(got) != 0 {
+	if got := toPush(private); len(got) != 0 {
 		t.Fatalf("still to push after create: %+v", got)
 	}
 	// Before the message id is known, a press cannot count.
@@ -223,9 +243,6 @@ func TestChatBridgeApprovalHashesAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
-	if err := d.SetChatBridgeTask(ctx, kind, "100", "private", task.ID); err != nil {
-		t.Fatal(err)
-	}
 	pending, _, err := d.FindOrCreateTargetRequest(TargetRequest{
 		Scope:     TargetScopeRef{TaskID: task.ID},
 		Host:      "svc.example.com",
@@ -251,7 +268,13 @@ func TestChatBridgeApprovalHashesAndAudit(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM intercept_pending WHERE id=$1`, pending) })
 
-	pushes, err := d.ChatBridgeApprovalsToPush(ctx, kind, []string{"100"}, false, 10)
+	all, err := d.ChatBridgeApprovalsToPush(ctx, kind, []ChatBridgeTarget{{ChatID: "100", ChatType: "private"}}, 1000)
+	var pushes []ChatBridgePush
+	for _, p := range all {
+		if p.PendingID == pending {
+			pushes = append(pushes, p)
+		}
+	}
 	if err != nil || len(pushes) != 1 {
 		t.Fatalf("to push = %+v %v", pushes, err)
 	}

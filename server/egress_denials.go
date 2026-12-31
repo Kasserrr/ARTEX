@@ -29,31 +29,42 @@ func (s *Server) taskEgressDenials(taskID int64) []agent.EgressDeniedHost {
 	if !written || len(entries) == 0 {
 		return nil
 	}
-	// The scope the task's proxy is given now (taskSandboxRunInfoChecked): the
-	// operator-approved grants and the task's enabled allow rules. A host is
-	// approved now when that scope covers it, whichever of the two opened it.
 	// A read error marks nothing approved.
-	var grants []db.ScopeEgress
-	if info, err := taskSandboxRunInfoChecked(s.m.pg, s.m.dir, id); err == nil {
-		for _, d := range info.ScopeDomains {
-			kind := "domain"
-			if host, ok := strings.CutPrefix(d, "="); ok && host != "" {
-				kind = "exact_host"
-				d = host
-			}
-			host, port := splitWireDomainPort(d)
-			if host != "" {
-				grants = append(grants, db.ScopeEgress{Kind: kind, Value: host, Port: port})
-			}
-		}
-		for _, c := range info.ScopeCIDRs {
-			cidr, port := splitWireCIDRPort(c)
-			if cidr != "" {
-				grants = append(grants, db.ScopeEgress{Kind: "cidr", Value: cidr, Port: port})
-			}
-		}
+	grants, err := s.taskEgressGrantsNow(id)
+	if err != nil {
+		grants = nil
 	}
 	return egressDenials(entries, grants)
+}
+
+// taskEgressGrantsNow is the scope the task's proxy is given now
+// (taskSandboxRunInfoChecked): the operator-approved grants and the task's
+// enabled allow rules. A host is approved now when that scope covers it,
+// whichever of the two opened it.
+func (s *Server) taskEgressGrantsNow(taskID string) ([]db.ScopeEgress, error) {
+	info, err := taskSandboxRunInfoChecked(s.m.pg, s.m.dir, taskID)
+	if err != nil {
+		return nil, err
+	}
+	var grants []db.ScopeEgress
+	for _, d := range info.ScopeDomains {
+		kind := "domain"
+		if host, ok := strings.CutPrefix(d, "="); ok && host != "" {
+			kind = "exact_host"
+			d = host
+		}
+		host, port := splitWireDomainPort(d)
+		if host != "" {
+			grants = append(grants, db.ScopeEgress{Kind: kind, Value: host, Port: port})
+		}
+	}
+	for _, c := range info.ScopeCIDRs {
+		cidr, port := splitWireCIDRPort(c)
+		if cidr != "" {
+			grants = append(grants, db.ScopeEgress{Kind: "cidr", Value: cidr, Port: port})
+		}
+	}
+	return grants, nil
 }
 
 func splitWireDomainPort(s string) (string, int) {

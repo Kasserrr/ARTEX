@@ -138,8 +138,27 @@ func (d *DB) ChatBridgeTask(ctx context.Context, kind, chatID string) (string, e
 	return strconv.FormatInt(id, 10), nil
 }
 
+// ChatBridgeChatTypes returns the recorded type of each chat of a bridge that
+// ran /task, by chat id. A chat without a known type is left out.
+func (d *DB) ChatBridgeChatTypes(ctx context.Context, kind string) (map[string]string, error) {
+	rows, err := d.QueryContext(ctx, `SELECT chat_id, chat_type FROM chat_bridge_chats WHERE kind=$1 AND chat_type<>''`, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, typ string
+		if err := rows.Scan(&id, &typ); err != nil {
+			return nil, err
+		}
+		out[id] = typ
+	}
+	return out, rows.Err()
+}
+
 // SetChatBridgeTask records the task a chat works on, and the chat's type
-// (approval pushes need it). The bridge row of kind must exist, and so must
+// (pushes with buttons need it). The bridge row of kind must exist, and so must
 // the task.
 func (d *DB) SetChatBridgeTask(ctx context.Context, kind, chatID, chatType string, taskID int64) error {
 	_, err := d.ExecContext(ctx, `INSERT INTO chat_bridge_chats(kind, chat_id, task_id, chat_type) VALUES($1, $2, $3, $4)

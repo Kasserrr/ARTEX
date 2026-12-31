@@ -51,7 +51,7 @@ func (s *Server) chatBridgeHandlers(kind string) chatBridgeHandlerSet {
 		chatbridge.Command{Name: "resume", Usage: "[id]", Summary: "resume the task", Run: s.bridgeResume},
 		chatbridge.Command{Name: "findings", Usage: "[id]", Summary: "the task's findings, most severe first", Run: s.bridgeFindings},
 	)
-	return chatBridgeHandlerSet{Commands: cmds, Text: s.bridgeText, Callback: s.bridgeApprovalPress}
+	return chatBridgeHandlerSet{Commands: cmds, Text: s.bridgeText, Callback: s.bridgeCallback}
 }
 
 const bridgeNoTaskReply = "No task selected. Send /tasks to see the tasks, then /task <id>. After that, messages without a slash go to that task's main agent."

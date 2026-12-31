@@ -78,6 +78,16 @@ func (s *AssetStore) TaskInterceptRulesSplitContext(ctx context.Context, taskID 
 	return block, allow, nil
 }
 
+// ActiveBlockRulesContext returns the enabled global block rules and the enabled
+// block rules of the task, read on the store's transaction when it has one
+// (WithTx).
+func (s *AssetStore) ActiveBlockRulesContext(ctx context.Context, taskID int64) ([]AssetInterceptRule, error) {
+	if s.tx != nil {
+		return loadTaskBlockRulesContext(ctx, s.tx, taskID)
+	}
+	return loadTaskBlockRulesContext(ctx, s.db, taskID)
+}
+
 func normalizeRuleAction(action string) string {
 	if action == "allow" {
 		return "allow"

@@ -20,7 +20,7 @@ func TestChatBridgeApprovals(t *testing.T) {
 	if _, err := pg.UpsertTaskCredential(tid, db.TaskCredentialInput{Domain: "app.example", Username: "admin", Password: "Demo-Secret-4242", Source: "user"}); err != nil {
 		t.Fatal(err)
 	}
-	// Chat 100 (private) and group -100 select the task. The group has no
+	// Chat 100 (private) and group -100 are allowed. The group has no
 	// allowed user, so nobody there could press: it gets no push.
 	if _, err := pg.SaveChatBridge(ctx, &db.ChatBridge{Kind: fakeBridgeKind, Enabled: true, Config: json.RawMessage(`{"bot_token":"x"}`), AllowedChats: []string{"100", "-100"}}, false); err != nil {
 		t.Fatal(err)
@@ -174,15 +174,26 @@ func TestParseApprovalData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, allow := range []bool{true, false} {
-		n, a, ok := parseApprovalData(approvalData(nonce, allow))
-		if !ok || n != nonce || a != allow {
-			t.Fatalf("round trip %v = %q %v %v", allow, n, a, ok)
+	for _, action := range []byte{approvalAllow, approvalDeny, approvalAllowEgress} {
+		data := approvalData(nonce, action)
+		n, a, ok := parseApprovalData(data)
+		if !ok || n != nonce || a != action || len(data) > 64 {
+			t.Fatalf("round trip %c = %q %c %v", action, n, a, ok)
 		}
 	}
-	for _, bad := range []string{"", "ap", "ap:" + nonce, "ap:" + nonce + ":x", "xx:" + nonce + ":a", "ap:short:a", "ap:" + nonce + ":a:extra"} {
+	for _, bad := range []string{"", "ap", "ap:" + nonce, "ap:" + nonce + ":", "ap:" + nonce + ":x", "ap:" + nonce + ":ad", "xx:" + nonce + ":a", "eg:" + nonce + ":a", "ap:short:a", "ap:" + nonce + ":a:extra"} {
 		if _, _, ok := parseApprovalData(bad); ok {
 			t.Errorf("%q parsed", bad)
+		}
+	}
+	for _, action := range []byte{egressPromptAllow, egressPromptDismiss} {
+		if n, a, ok := parseEgressPromptData(egressPromptData(nonce, action)); !ok || n != nonce || a != action {
+			t.Fatalf("egress round trip %c = %q %c %v", action, n, a, ok)
+		}
+	}
+	for _, bad := range []string{"", "eg:" + nonce + ":d", "eg:" + nonce + ":e", "ap:" + nonce + ":a", "eg:short:a"} {
+		if _, _, ok := parseEgressPromptData(bad); ok {
+			t.Errorf("%q parsed as an egress prompt", bad)
 		}
 	}
 }

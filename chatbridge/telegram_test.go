@@ -474,3 +474,18 @@ func TestTelegramPollReportsAnUpdateOverTheBodyLimit(t *testing.T) {
 		t.Fatalf("limits = %v, want a short series that ends at 1", *limits)
 	}
 }
+
+func TestTelegramChatTypeOf(t *testing.T) {
+	t.Parallel()
+	for id, want := range map[string]string{
+		"123456789": ChatTypePrivate, "-1001234567890": "group", "-42": "group",
+		"": "", "-": "", "0": "", "-0": "", "012": "", "--5": "", "x1": "", "@channel": "",
+	} {
+		if got := ChatTypeOf(telegramTransport{}, id); got != want {
+			t.Errorf("ChatTypeOf(%q) = %q, want %q", id, got, want)
+		}
+	}
+	if got := ChatTypeOf(nil, "1"); got != "" {
+		t.Errorf("a transport that cannot tell = %q", got)
+	}
+}

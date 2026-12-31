@@ -39,7 +39,13 @@ type fakeButtonMessage struct {
 
 const fakeBridgeKind = "t-fake-bridge"
 
-func (f *fakeBridgeTransport) Kind() string                  { return fakeBridgeKind }
+func (f *fakeBridgeTransport) Kind() string { return fakeBridgeKind }
+func (f *fakeBridgeTransport) ChatTypeOf(id string) string {
+	if strings.HasPrefix(id, "-") {
+		return "group"
+	}
+	return chatbridge.ChatTypePrivate
+}
 func (f *fakeBridgeTransport) Validate(map[string]any) error { return nil }
 func (f *fakeBridgeTransport) SecretKeys() []string          { return []string{"bot_token"} }
 func (f *fakeBridgeTransport) DestinationKeys() []string     { return nil }
@@ -152,7 +158,7 @@ func TestChatBridgeRunnerStep(t *testing.T) {
 	if got := fake.sent["100"]; len(got) != 1 || !strings.Contains(got[0], "Chat ID: 100") {
 		t.Fatalf("allowed chat replies = %q (the stale /whoami must not be answered)", got)
 	}
-	if got := fake.sent["666"]; len(got) != 1 || !strings.Contains(got[0], "not allowed") || strings.Contains(got[0], "Your user ID") {
+	if got := fake.sent["666"]; len(got) != 1 || got[0] != "chat ID 666" {
 		t.Fatalf("unknown chat replies = %q, want one refusal", got)
 	}
 	b, _ := pg.ChatBridgeByKind(ctx, fakeBridgeKind)

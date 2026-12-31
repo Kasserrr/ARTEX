@@ -73,7 +73,8 @@ type Server struct {
 	sandboxMode   string
 	sandboxClient SandboxClient // result of the startup isolation self-test (isolation.go); zero when not run
 
-	chatBridges *chatBridgeRunner // inbound chat bridges (issue #5); nil without PostgreSQL
+	chatBridges   *chatBridgeRunner   // inbound chat bridges (issue #5); nil without PostgreSQL
+	egressPrompts egressPromptScanner // refused sandbox destinations the chat bridges ask about
 
 	// browser is the shared Chromium the operator can watch and take over
 	// (sharedbrowser.go); nil when turned off (-shared-browser=false).

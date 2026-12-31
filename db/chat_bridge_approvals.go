@@ -12,8 +12,7 @@ import (
 // scoped by the bridge kind, and the state changes are single statements, so
 // a button press and the server closing the same message cannot both win.
 
-// ChatBridgePush is one pending approval request to push to one chat: the
-// pending request belongs to the task the chat selected.
+// ChatBridgePush is one pending approval request to push to one chat.
 type ChatBridgePush struct {
 	ChatID         string
 	ChatType       string
@@ -27,18 +26,29 @@ type ChatBridgePush struct {
 	TargetKey      string // host:port for a target request, "" otherwise
 	Audit          *InterceptAudit
 	CreatedAt      time.Time
+
+	// Set by the pusher, not by ChatBridgeApprovalsToPush: the filtered task
+	// title, and what "Allow + Egress" would open (nil: not offered).
+	TaskTitle   string
+	EgressOffer []string
 }
 
-// ChatBridgeApprovalsToPush lists pending requests of the tasks chats of kind
-// selected that were not pushed to that chat yet, oldest first. Only chats in
-// allowedChats are considered, and shared chats (any type but private) only
-// when groups is set, so chats that cannot act on a push never fill the
-// batch.
-func (d *DB) ChatBridgeApprovalsToPush(ctx context.Context, kind string, allowedChats []string, groups bool, limit int) ([]ChatBridgePush, error) {
-	if len(allowedChats) == 0 {
+// ChatBridgeTarget is a chat that can act on a push.
+type ChatBridgeTarget struct {
+	ChatID   string `json:"chat_id"`
+	ChatType string `json:"chat_type"`
+}
+
+// ChatBridgeApprovalsToPush lists the pending requests of every active task
+// that were not pushed to a chat of chats yet, oldest first. A task a chat
+// selected with /task makes no difference here. The caller passes only chats
+// where someone can press a button, so the others never fill the batch. The
+// finished statuses are those of IsTerminal.
+func (d *DB) ChatBridgeApprovalsToPush(ctx context.Context, kind string, chats []ChatBridgeTarget, limit int) ([]ChatBridgePush, error) {
+	if len(chats) == 0 {
 		return nil, nil
 	}
-	chats, err := json.Marshal(allowedChats)
+	targets, err := json.Marshal(chats)
 	if err != nil {
 		return nil, err
 	}
@@ -46,13 +56,13 @@ func (d *DB) ChatBridgeApprovalsToPush(ctx context.Context, kind string, allowed
 SELECT c.chat_id, c.chat_type, p.id, p.task_id, p.agent_name, p.tool_name, p.tool_input, p.reason,
        COALESCE(p.decision_source,''), COALESCE(p.target_key,''), p.audit, p.created_at
 FROM intercept_pending p
-JOIN chat_bridge_chats c ON c.kind=$1 AND p.task_id = c.task_id::text
+CROSS JOIN jsonb_to_recordset($3::jsonb) AS c(chat_id text, chat_type text)
 WHERE p.status='pending'
-  AND c.chat_id IN (SELECT jsonb_array_elements_text($3::jsonb))
-  AND (c.chat_type='private' OR $4)
-  AND NOT EXISTS (SELECT 1 FROM chat_bridge_approvals a WHERE a.kind=c.kind AND a.chat_id=c.chat_id AND a.pending_id=p.id)
+  AND p.task_id IN (SELECT id::text FROM tasks
+                    WHERE deleted_at IS NULL AND archived_at IS NULL AND status NOT IN ('done','failed','timeout'))
+  AND NOT EXISTS (SELECT 1 FROM chat_bridge_approvals a WHERE a.kind=$1 AND a.chat_id=c.chat_id AND a.pending_id=p.id)
 ORDER BY p.id, c.chat_id
-LIMIT $2`, kind, limit, string(chats), groups)
+LIMIT $2`, kind, limit, string(targets))
 	if err != nil {
 		return nil, err
 	}

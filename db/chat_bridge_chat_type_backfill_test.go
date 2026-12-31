@@ -3,13 +3,12 @@ package db
 import (
 	"context"
 	"io/fs"
-	"strconv"
 	"testing"
 )
 
 // Migration 0020 backfills chat_type for Telegram chats saved before 0019, so
-// a private chat that selected its task earlier receives approval pushes
-// without running /task again. Needs PostgreSQL (ARTEX_PG_DSN); skipped
+// a private chat that selected its task earlier is known as one without
+// running /task again. Needs PostgreSQL (ARTEX_PG_DSN); skipped
 // without it.
 func TestChatBridgeChatTypeBackfill(t *testing.T) {
 	d, err := Open(testDSN(t))
@@ -58,14 +57,8 @@ func TestChatBridgeChatTypeBackfill(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pending, err := d.CreateInterceptPending(0, 0, strconv.FormatInt(task.ID, 10), "worker-1", "bash", []byte(`{"command":"id"}`), "rule says ask")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM intercept_pending WHERE id=$1`, pending) })
-	// Before the backfill the private chat counts as shared and gets no push
-	// while groups cannot act.
-	if got, err := d.ChatBridgeApprovalsToPush(ctx, "telegram", []string{"7340012001"}, false, 10); err != nil || len(got) != 0 {
+	// Before the backfill the private chat has no recorded type.
+	if got, err := d.ChatBridgeChatTypes(ctx, "telegram"); err != nil || got["7340012001"] != "" {
 		t.Fatalf("before backfill: %+v %v", got, err)
 	}
 
@@ -89,8 +82,16 @@ func TestChatBridgeChatTypeBackfill(t *testing.T) {
 			t.Errorf("%s chat %s: chat_type=%q, want %q", r.kind, r.chat, got, r.want)
 		}
 	}
-	got, err := d.ChatBridgeApprovalsToPush(ctx, "telegram", []string{"7340012001", "-1007340012002"}, false, 10)
-	if err != nil || len(got) != 1 || got[0].ChatID != "7340012001" || got[0].ChatType != "private" {
-		t.Fatalf("after backfill, push to the private chat only: %+v %v", got, err)
+	got, err := d.ChatBridgeChatTypes(ctx, "telegram")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if typ, listed := got[r.chat]; r.kind == "telegram" && (typ != r.want || listed != (r.want != "")) {
+			t.Errorf("recorded type of chat %s = %q (listed %v), want %q", r.chat, typ, listed, r.want)
+		}
+	}
+	if _, listed := got["7340012007"]; listed {
+		t.Error("a chat of another bridge is listed")
 	}
 }

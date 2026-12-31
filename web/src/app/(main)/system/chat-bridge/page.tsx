@@ -288,7 +288,7 @@ export default function ChatBridgePage() {
           </p>
           <p className="text-muted-foreground text-xs">
             {t(
-              "Approval requests of a chat's selected task are sent there with Allow and Block buttons. Each button works once, only in that chat, and expires after 30 minutes.",
+              "Approval requests of every active task are sent to each allowed chat with Allow and Block buttons, and with Allow + Egress for a pinned target when the sandbox is required. Sandbox egress denials are sent with Allow Egress and Dismiss. Each button works once, only in that chat, and expires after 30 minutes.",
             )}
           </p>
           <p className="text-muted-foreground text-xs">
