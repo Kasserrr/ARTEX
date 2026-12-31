@@ -1050,8 +1050,27 @@ server {
         auth_basic off;
         proxy_pass http://127.0.0.1:8787;
     }
+
+    # WebSocket of the dashboard's system resource monitor. proxy_set_header
+    # lines here replace the inherited ones, so they are repeated.
+    location = /api/system/resources/ws {
+        auth_basic off;
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
 }
 ```
+
+**WebSocket behind a proxy**: the dashboard's system resource monitor uses a WebSocket
+(`wss://your.domain.com/api/system/resources/ws`), so the proxy must forward the upgrade as in the
+last `location`. ARTEX accepts it only from its own origin, scheme included. Behind a proxy that
+terminates TLS, it knows that the page is HTTPS only from a trusted `X-Forwarded-Proto`: set
+`ARTEX_TRUSTED_PROXIES` as described below, or the card stays on "Reconnecting…".
 
 **Login rate limit behind a proxy**: login allows 10 attempts per minute per client IP. Behind a
 proxy every request comes from the proxy's address, so without further setup all users share one

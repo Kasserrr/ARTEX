@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **System resource monitor on the dashboard.** The WebSocket `GET /api/system/resources/ws` (`wss://` on an HTTPS page) streams host CPU, memory, disk and load, the server container's cgroup v1/v2 limits and usage, and Go process statistics (on Linux; process statistics only elsewhere): a snapshot on connect, then one every 5 s, and a fresh sample on request. It needs a session and accepts only the console's own origin. The Web UI shows the data in a new dashboard card with pause and manual refresh and in a compact status pill in the dashboard header, and reconnects on its own. **Behind a reverse proxy**, forward the WebSocket upgrade for this path and, when the proxy terminates TLS, set `ARTEX_TRUSTED_PROXIES`; the nginx example in the README shows both.
+
 ## [0.7.3] - 2026-12-30
 
 ### Added

@@ -138,7 +138,11 @@ func TestRouteDropsStaleAndBotAndEmpty(t *testing.T) {
 
 func TestRouteHelpAndUnknownAndPlainText(t *testing.T) {
 	r := testRouter()
-	_, help := r.Route(context.Background(), KindTelegram, Access{Chats: []string{"100"}}, msg("100", "/start"))
+	_, start := r.Route(context.Background(), KindTelegram, Access{Chats: []string{"100"}}, msg("100", "/start"))
+	if start != "chat ID 100" {
+		t.Fatalf("start = %q", start)
+	}
+	_, help := r.Route(context.Background(), KindTelegram, Access{Chats: []string{"100"}}, msg("100", "/help"))
 	if !strings.Contains(help, "/echo <text> - repeat the text") || !strings.Contains(help, "/help") {
 		t.Fatalf("help = %q", help)
 	}

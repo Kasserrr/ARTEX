@@ -21,6 +21,9 @@ test("formatBytes picks the unit and keeps one decimal above bytes", () => {
   assert.equal(formatBytes(1536), "1.5 KB");
   assert.equal(formatBytes(1024 ** 2), "1.0 MB");
   assert.equal(formatBytes(2 * 1024 ** 3), "2.0 GB");
+  assert.equal(formatBytes(1023 * 1024 ** 3), "1023.0 GB");
+  assert.equal(formatBytes(1024 ** 4), "1.0 TB");
+  assert.equal(formatBytes(4096 * 1024 ** 4), "4096.0 TB");
 });
 
 test("formatBytes renders missing, zero and invalid sizes as the empty value", () => {

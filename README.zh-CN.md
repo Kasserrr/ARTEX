@@ -687,8 +687,21 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
     }
+
+    # 仪表盘系统资源监控使用的 WebSocket
+    location = /api/system/resources/ws {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
 }
 ```
+
+**反向代理后的 WebSocket**。仪表盘的系统资源监控使用 WebSocket（`wss://your.domain.com/api/system/resources/ws`），反向代理必须像上面最后一个 `location` 那样转发 Upgrade 请求。ARTEX 只接受与自身同源（包括协议）的连接。由代理终止 TLS 时，ARTEX 只能通过可信代理发送的 `X-Forwarded-Proto` 得知页面使用 HTTPS，因此请按下文设置 `ARTEX_TRUSTED_PROXIES`，否则卡片会一直显示“正在重新连接…”。
 
 **反向代理后的登录限速**。每个客户端 IP 每分钟最多尝试登录 10 次。使用反向代理时，ARTEX 看到的连接都来自代理地址。如果不做额外配置，所有用户将共用同一限额，攻击者连续登录失败 10 次就可能使包括管理员在内的所有用户最多 15 分钟无法登录。请保留 `X-Forwarded-For` 配置行，并将 `ARTEX_TRUSTED_PROXIES` 设为 ARTEX 实际看到的代理来源地址。该变量接受逗号分隔的 CIDR 列表，默认为空。
 

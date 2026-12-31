@@ -946,8 +946,25 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
     }
+
+    # WebSocket untuk monitor sumber daya sistem di dashboard.
+    location = /api/system/resources/ws {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
 }
 ```
+
+**WebSocket di balik proxy**: monitor sumber daya sistem di dashboard memakai WebSocket
+(`wss://your.domain.com/api/system/resources/ws`), jadi proxy harus meneruskan upgrade seperti pada
+`location` terakhir. ARTEX hanya menerimanya dari origin-nya sendiri, termasuk skemanya. Di balik proxy
+yang menghentikan TLS, ARTEX mengetahui halaman memakai HTTPS hanya dari `X-Forwarded-Proto` yang
+tepercaya: set `ARTEX_TRUSTED_PROXIES` seperti dijelaskan di bawah, jika tidak kartu tetap "Menghubungkan ulang…".
 
 **Rate limit login di balik proxy**: login mengizinkan 10 percobaan per menit per IP klien. Di balik
 proxy setiap request datang dari alamat proxy, jadi tanpa setup tambahan semua pengguna berbagi satu

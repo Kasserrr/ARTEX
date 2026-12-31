@@ -134,6 +134,7 @@ function browser(respond, protocol = "https:") {
     if (name === "@/i18n") return { t: (key, vars) => key.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k])) };
     if (name === "@/lib/mock/enabled") return { MOCK: false };
     if (name === "@/lib/mock/handler") return { mockHandle: () => assert.fail("unexpected mock request") };
+    if (name === "@/lib/mock/resource-socket" || name === "@/lib/resource-socket") return {};
     if (name === "@/lib/sse")
       return {
         SSEStream: class {

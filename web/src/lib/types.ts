@@ -1573,6 +1573,72 @@ export interface Stats {
   active_task?: Partial<Task>;
 }
 
+// ---- System resources (frames of the WebSocket /api/system/resources/ws; server/system_resources.go) ----
+// Sections the server could not read are null: every host section off Linux,
+// `container` outside a control group. Percentages are 0–100 with one decimal.
+export interface SystemResources {
+  /** RFC 3339 UTC time of the sample. */
+  sampled_at: string;
+  /** Age of the sample when the server sent it; above 15 the sampler is stuck. */
+  age_seconds: number;
+  /** How often the server samples (5). */
+  interval_seconds: number;
+  platform: { os: string; arch: string; supported: boolean };
+  /** Whole machine. `percent` is null until the server has two samples. */
+  cpu: { percent: number | null; cores: number } | null;
+  load: { load1: number; load5: number; load15: number } | null;
+  memory: {
+    total_bytes: number;
+    used_bytes: number;
+    available_bytes: number;
+    percent: number;
+    swap_total_bytes: number;
+    swap_used_bytes: number;
+  } | null;
+  /** "data" is the ARTEX data directory, "root" is /. One entry when both are on the same filesystem. */
+  disks: SystemResourceDisk[];
+  container: SystemResourceContainer | null;
+  process: SystemResourceProcess;
+  host_uptime_seconds: number | null;
+}
+
+export interface SystemResourceDisk {
+  id: "data" | "root";
+  path: string;
+  total_bytes: number;
+  used_bytes: number;
+  /** Space an unprivileged user can still write, as df reports it. */
+  free_bytes: number;
+  percent: number;
+}
+
+export interface SystemResourceContainer {
+  /** "docker", "podman", "kubernetes", or "" for a plain control group (a systemd unit). */
+  runtime: string;
+  cgroup_version: 1 | 2;
+  /** Null when the group has no memory limit. */
+  memory_limit_bytes: number | null;
+  memory_used_bytes: number | null;
+  memory_percent: number | null;
+  /** Null when the group has no CPU quota. */
+  cpu_limit_cores: number | null;
+  /** Share of the quota, or of all cores without one. */
+  cpu_percent: number | null;
+}
+
+export interface SystemResourceProcess {
+  pid: number;
+  uptime_seconds: number;
+  goroutines: number;
+  gomaxprocs: number;
+  heap_alloc_bytes: number;
+  go_sys_bytes: number;
+  rss_bytes: number | null;
+  /** Share of one core, as top shows it: above 100 on several cores. */
+  cpu_percent: number | null;
+  go_version: string;
+}
+
 // ---- Intercept Rules ----
 export type InterceptAction = "allow" | "deny" | "ask";
 export type InterceptMatchTarget = "tool_name" | "tool_input";

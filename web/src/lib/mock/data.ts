@@ -33,6 +33,7 @@ import type {
   SkillCall,
   SkillItem,
   Stats,
+  SystemResources,
   Task,
   TaskCategory,
   TaskNode,
@@ -4483,5 +4484,65 @@ export function llmRecordDetail(id: number, records = llmRecords) {
       `data: {"type":"message_stop"}`,
       ``,
     ].join("\n"),
+  };
+}
+
+// Host resource snapshot for the dashboard card. The values drift with the
+// clock so the demo shows the meters moving and crossing the warning level.
+export function systemResources(now = Date.now()): SystemResources {
+  const wave = (periodMs: number) => (Math.sin((now / periodMs) * 2 * Math.PI) + 1) / 2;
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+  const gib = 1024 ** 3;
+  const memoryTotal = 16 * gib;
+  const memoryUsed = Math.round((6.5 + 6 * wave(180_000)) * gib);
+  const containerLimit = 4 * gib;
+  const containerUsed = Math.round((1.2 + 0.8 * wave(240_000)) * gib);
+  return {
+    sampled_at: new Date(now).toISOString(),
+    age_seconds: 0,
+    interval_seconds: 5,
+    platform: { os: "linux", arch: "amd64", supported: true },
+    cpu: { percent: round1(12 + 70 * wave(90_000)), cores: 8 },
+    load: { load1: round1(0.4 + 5 * wave(90_000)), load5: round1(0.6 + 3 * wave(300_000)), load15: 1.1 },
+    memory: {
+      total_bytes: memoryTotal,
+      used_bytes: memoryUsed,
+      available_bytes: memoryTotal - memoryUsed,
+      percent: round1((memoryUsed / memoryTotal) * 100),
+      swap_total_bytes: 2 * gib,
+      swap_used_bytes: 0.25 * gib,
+    },
+    disks: [
+      {
+        id: "data",
+        path: "/app/data",
+        total_bytes: 200 * gib,
+        used_bytes: 122 * gib,
+        free_bytes: 68 * gib,
+        percent: 64.2,
+      },
+      { id: "root", path: "/", total_bytes: 60 * gib, used_bytes: 21 * gib, free_bytes: 36 * gib, percent: 36.8 },
+    ],
+    container: {
+      runtime: "docker",
+      cgroup_version: 2,
+      memory_limit_bytes: containerLimit,
+      memory_used_bytes: containerUsed,
+      memory_percent: round1((containerUsed / containerLimit) * 100),
+      cpu_limit_cores: 2,
+      cpu_percent: round1(8 + 40 * wave(90_000)),
+    },
+    process: {
+      pid: 1,
+      uptime_seconds: 187_320 + Math.floor((now / 1000) % 3600),
+      goroutines: 142,
+      gomaxprocs: 2,
+      heap_alloc_bytes: 85 * 1024 ** 2,
+      go_sys_bytes: 190 * 1024 ** 2,
+      rss_bytes: 210 * 1024 ** 2,
+      cpu_percent: round1(6 + 30 * wave(90_000)),
+      go_version: "go1.26.12",
+    },
+    host_uptime_seconds: 1_209_600,
   };
 }

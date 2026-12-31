@@ -999,8 +999,25 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
     }
+
+    # WebSocket der Systemressourcen-Anzeige im Dashboard.
+    location = /api/system/resources/ws {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
 }
 ```
+
+**WebSocket hinter einem Proxy**: Die Systemressourcen-Anzeige im Dashboard nutzt einen WebSocket
+(`wss://your.domain.com/api/system/resources/ws`), daher muss der Proxy das Upgrade wie in der letzten
+`location` weiterleiten. ARTEX akzeptiert es nur vom eigenen Origin, einschließlich des Schemas. Hinter einem
+Proxy, der TLS terminiert, erkennt ARTEX HTTPS nur an einem vertrauenswürdigen `X-Forwarded-Proto`: Setze
+`ARTEX_TRUSTED_PROXIES` wie unten beschrieben, sonst bleibt die Karte bei „Verbindung wird wiederhergestellt…“.
 
 **Login-Rate-Limit hinter einem Proxy**: Der Login erlaubt 10 Versuche pro Minute pro Client-IP. Hinter einem
 Proxy kommt jede Anfrage von der Adresse des Proxys, daher teilen sich ohne weitere Einrichtung alle Nutzer ein
