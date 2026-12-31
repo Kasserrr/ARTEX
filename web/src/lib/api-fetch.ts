@@ -6,6 +6,41 @@ export function getToken(): string | null {
   return localStorage.getItem("artex_token");
 }
 
+// --- API origin ---
+// Empty (the default): the API is on the console's own origin and every URL
+// below stays relative. A console hosted elsewhere (web/wrangler.jsonc) is built
+// with NEXT_PUBLIC_API_BASE=https://api.example.com and calls that origin.
+let apiBaseCache: string | undefined;
+
+/** Origin of the API ("https://api.example.com"), or "" when it is the console's own. */
+export function apiBase(): string {
+  if (apiBaseCache === undefined) {
+    let raw: string | undefined;
+    try {
+      // Next.js compiles this expression to a string literal. A sandbox without a
+      // `process` global (scripts/upload.test.mjs) throws here instead.
+      raw = process.env.NEXT_PUBLIC_API_BASE;
+    } catch {
+      raw = undefined;
+    }
+    apiBaseCache = (raw ?? "").trim().replace(/\/+$/, "");
+  }
+  return apiBaseCache;
+}
+
+/** URL of an API path ("/api/..."): relative on the console's own origin, absolute otherwise. */
+export function apiUrl(path: string): string {
+  return `${apiBase()}${path}`;
+}
+
+/** ws(s):// URL of an API path, on the API origin or else on the page's host. */
+export function apiWebSocketUrl(path: string): string {
+  const base = apiBase();
+  if (base) return `${base.replace(/^http/i, "ws")}${path}`;
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}${path}`;
+}
+
 // ApiError is what http() throws for a non-2xx response.
 export class ApiError extends Error {
   status: number;
@@ -46,7 +81,7 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const r = await fetch(`/api${path}`, {
+  const r = await fetch(apiUrl(`/api${path}`), {
     ...init,
     credentials: "same-origin",
     redirect: "error",

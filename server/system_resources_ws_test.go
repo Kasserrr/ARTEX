@@ -190,6 +190,40 @@ func TestSystemResourcesWSUpgradeAccess(t *testing.T) {
 	}
 }
 
+// A console served from an origin in ARTEX_CORS_ORIGINS may open the socket. The
+// session is still checked first (401), and every other origin gets 403.
+func TestSystemResourcesWSListedOrigin(t *testing.T) {
+	t.Parallel()
+	rs := newResourceWSServer(t, time.Hour, func(rs *resourceWSServer) {
+		rs.corsOrigins = map[string]struct{}{"https://console.example:443": {}}
+	})
+	bearer := resourceWSProtocol + ", " + wsBearerPrefix + rs.token
+	for _, tc := range []struct {
+		name string
+		h    http.Header
+		want int
+	}{
+		{"listed origin", http.Header{"Origin": {"https://console.example"}, "Sec-Websocket-Protocol": {bearer}}, 101},
+		{"own origin", http.Header{"Origin": {rs.http.URL}, "Sec-Websocket-Protocol": {bearer}}, 101},
+		{"listed origin without a token", http.Header{"Origin": {"https://console.example"}, "Sec-Websocket-Protocol": {resourceWSProtocol}}, 401},
+		{"foreign origin", http.Header{"Origin": {"https://evil.example"}, "Sec-Websocket-Protocol": {bearer}}, 403},
+		{"listed host over http", http.Header{"Origin": {"http://console.example"}, "Sec-Websocket-Protocol": {bearer}}, 403},
+		{"two origins", http.Header{"Origin": {"https://console.example", "https://evil.example"}, "Sec-Websocket-Protocol": {bearer}}, 403},
+	} {
+		c, resp, err := rs.dial(tc.h)
+		if resp == nil {
+			t.Errorf("%s: no response: %v", tc.name, err)
+			continue
+		}
+		if resp.StatusCode != tc.want {
+			t.Errorf("%s: status %d, want %d", tc.name, resp.StatusCode, tc.want)
+		}
+		if c != nil {
+			_ = c.Close()
+		}
+	}
+}
+
 // wss:// behind a proxy that terminates TLS: the page's origin is https while
 // ARTEX sees plain HTTP. Only a trusted proxy may say so.
 func TestWebSocketOriginBehindProxy(t *testing.T) {
@@ -197,14 +231,21 @@ func TestWebSocketOriginBehindProxy(t *testing.T) {
 	for _, tc := range []struct {
 		name, trusted, proto, origin string
 		want                         bool
+		listed                       string
 	}{
-		{"trusted proxy", "127.0.0.1/32", "https", "https://console.example", true},
-		{"trusted proxy, http page", "127.0.0.1/32", "https", "http://console.example", false},
-		{"trusted proxy, foreign page", "127.0.0.1/32", "https", "https://evil.example", false},
-		{"proxy that is not trusted", "10.0.0.0/8", "https", "https://console.example", false},
-		{"plain http", "", "", "http://console.example", true},
+		{"trusted proxy", "127.0.0.1/32", "https", "https://console.example", true, ""},
+		{"trusted proxy, http page", "127.0.0.1/32", "https", "http://console.example", false, ""},
+		{"trusted proxy, foreign page", "127.0.0.1/32", "https", "https://evil.example", false, ""},
+		{"proxy that is not trusted", "10.0.0.0/8", "https", "https://console.example", false, ""},
+		{"plain http", "", "", "http://console.example", true, ""},
+		// A listed origin is compared as text, so it needs no trusted proxy.
+		{"listed origin", "", "", "https://ui.example", true, "https://ui.example"},
+		{"origin that is not listed", "", "", "https://evil.example", false, "https://ui.example"},
 	} {
 		s := &Server{}
+		if tc.listed != "" {
+			WithCORSOrigins(mustCORSOrigins(t, tc.listed))(s)
+		}
 		if tc.trusted != "" {
 			s.trustedProxies = mustTrusted(t, tc.trusted)
 		}
@@ -239,13 +280,13 @@ func TestSystemResourcesWSInitialSnapshot(t *testing.T) {
 	if err := errors.Join(json.Unmarshal(b, &raw), json.Unmarshal(b, &out)); err != nil {
 		t.Fatalf("%s: %v", b, err)
 	}
-	for _, k := range []string{"sampled_at", "age_seconds", "interval_seconds", "platform", "cpu", "load", "memory", "disks", "container", "process", "host_uptime_seconds"} {
+	for _, k := range []string{"sampled_at", "age_seconds", "interval_seconds", "platform", "cpu", "load", "memory", "disks", "network", "disk_io", "container", "process", "host_uptime_seconds"} {
 		if _, ok := raw[k]; !ok {
 			t.Errorf("missing key %q", k)
 		}
 	}
-	if len(raw) != 11 {
-		t.Errorf("%d keys, want 11: %s", len(raw), b)
+	if len(raw) != 13 {
+		t.Errorf("%d keys, want 13: %s", len(raw), b)
 	}
 	if out.Platform.OS != runtime.GOOS || out.Platform.Supported != (runtime.GOOS == "linux") {
 		t.Errorf("platform = %+v", out.Platform)

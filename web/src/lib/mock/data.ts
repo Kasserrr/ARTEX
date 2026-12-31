@@ -4523,6 +4523,38 @@ export function systemResources(now = Date.now()): SystemResources {
       },
       { id: "root", path: "/", total_bytes: 60 * gib, used_bytes: 21 * gib, free_bytes: 36 * gib, percent: 36.8 },
     ],
+    network: {
+      scope: "container",
+      rx_bytes_per_sec: Math.round((0.2 + 6 * wave(60_000)) * 1024 ** 2),
+      tx_bytes_per_sec: Math.round((0.05 + 1.5 * wave(75_000)) * 1024 ** 2),
+      rx_bytes: 48 * gib + Math.floor((now / 1000) % 86_400) * 600_000,
+      tx_bytes: 9 * gib + Math.floor((now / 1000) % 86_400) * 150_000,
+      interface_count: 1,
+      active_count: 1,
+      interfaces: [
+        {
+          name: "eth0",
+          up: true,
+          rx_bytes_per_sec: Math.round((0.2 + 6 * wave(60_000)) * 1024 ** 2),
+          tx_bytes_per_sec: Math.round((0.05 + 1.5 * wave(75_000)) * 1024 ** 2),
+          rx_bytes: 48 * gib,
+          tx_bytes: 9 * gib,
+        },
+      ],
+      tcp: {
+        established: 40 + Math.round(60 * wave(90_000)),
+        active_opens_per_sec: round1(12 * wave(45_000)),
+        passive_opens_per_sec: round1(0.6 * wave(120_000)),
+      },
+    },
+    disk_io: {
+      read_bytes_per_sec: Math.round(4 * wave(50_000) * 1024 ** 2),
+      write_bytes_per_sec: Math.round((0.5 + 12 * wave(70_000)) * 1024 ** 2),
+      read_bytes: 310 * gib,
+      write_bytes: 1240 * gib,
+      device_count: 1,
+      devices: ["nvme0n1"],
+    },
     container: {
       runtime: "docker",
       cgroup_version: 2,

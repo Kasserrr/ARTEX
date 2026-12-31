@@ -39,6 +39,8 @@
       "!.next",
       "!dist",
       "!out",
+      "!out-cf",
+      "!.wrangler",
       "!src/components/ui",
       "!src/components/calendar"
     ]

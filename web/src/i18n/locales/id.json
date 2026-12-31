@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "Sumber daya sistem tidak tersedia: {error}",
   "Connection lost": "Koneksi terputus",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "CPU, memori, disk, dan beban host hanya tersedia saat server berjalan di Linux. Statistik proses ditampilkan di bawah.",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Sumber daya sistem: CPU {cpu}, memori {memory}, disk {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Sumber daya sistem: CPU {cpu}, memori {memory}, disk {disk}",
+  "Network": "Jaringan",
+  "Network · container": "Jaringan · kontainer",
+  "Download speed": "Unduh",
+  "Upload speed": "Unggah",
+  "Total ↓ {down} · ↑ {up}": "Total ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} antarmuka",
+  "TCP: {established} established": "TCP: {established} terhubung",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP: {established} terhubung · {outbound}/s keluar · {inbound}/s masuk",
+  "Disk I/O": "I/O disk",
+  "Read speed": "Baca",
+  "Write speed": "Tulis",
+  "Total read {read} · written {written}": "Total dibaca {read} · ditulis {written}",
+  "{count} devices": "{count} perangkat",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "Sumber daya sistem: CPU {cpu}, memori {memory}, disk {disk}, jaringan unduh {down}, unggah {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "Lalu lintas pada kartu jaringan mesin. Bridge serta antarmuka kontainer dan tunnel tidak dihitung agar tidak ada yang terhitung dua kali.",
+  "Traffic of this container's own network interfaces, not of the whole host.": "Lalu lintas antarmuka jaringan kontainer ini saja, bukan seluruh host.",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "Disk utuh pada mesin. Partisi dan volume bertumpuk tidak dihitung agar tidak ada yang terhitung dua kali."
 }

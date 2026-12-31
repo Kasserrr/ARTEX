@@ -1,3 +1,4 @@
+import { formatBytes } from "@/lib/format";
 import type { SystemResources } from "@/lib/types";
 
 export type ResourceLevel = "normal" | "warning" | "critical";
@@ -30,7 +31,7 @@ export function maxDiskPercent(resources: Pick<SystemResources, "disks">): numbe
 
 /**
  * Worst level across host CPU, host memory, the container memory limit and every disk.
- * Load average and process figures have no threshold. Null when nothing is measurable.
+ * Load average, network and disk throughput and process figures have no threshold. Null when nothing is measurable.
  */
 export function worstResourceLevel(resources: SystemResources | undefined): ResourceLevel | null {
   if (!resources) return null;
@@ -51,6 +52,12 @@ export function worstResourceLevel(resources: SystemResources | undefined): Reso
 export function formatPercent(percent: number | null | undefined, digits = 1): string {
   if (percent == null || !Number.isFinite(percent)) return "—";
   return `${percent.toFixed(digits)}%`;
+}
+
+/** "1.2 MB/s", "0 B/s"; "—" when there is no rate yet. */
+export function formatRate(bytesPerSecond: number | null | undefined): string {
+  if (bytesPerSecond == null || !Number.isFinite(bytesPerSecond)) return "—";
+  return `${formatBytes(bytesPerSecond)}/s`;
 }
 
 /** Uptime from seconds: 42s, 3m05s, 2h07m, 5d 3h. */

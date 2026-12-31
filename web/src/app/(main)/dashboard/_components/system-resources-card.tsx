@@ -3,11 +3,15 @@
 import type * as React from "react";
 
 import {
+  ArrowDownIcon,
+  ArrowLeftRightIcon,
+  ArrowUpIcon,
   BoxIcon,
   CpuIcon,
   GaugeIcon,
   HardDriveIcon,
   MemoryStickIcon,
+  NetworkIcon,
   PauseIcon,
   PlayIcon,
   RefreshCwIcon,
@@ -19,12 +23,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { intlLocale, t } from "@/i18n";
 import { formatBytes } from "@/lib/format";
-import type { SystemResourceDisk, SystemResources } from "@/lib/types";
+import type { SystemResourceDisk, SystemResourceDiskIO, SystemResourceNetwork, SystemResources } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import {
   formatLoad,
   formatPercent,
+  formatRate,
   formatUptime,
   maxDiskPercent,
   RESOURCE_STALE_SECONDS,
@@ -108,6 +113,118 @@ function Meter({
       </div>
       <div className="mt-1.5 text-[10px] text-muted-foreground leading-snug">{children}</div>
     </div>
+  );
+}
+
+/** A tile with two rates side by side: network down and up, disk read and write. */
+function RateTile({
+  icon: Icon,
+  label,
+  title,
+  rates,
+  children,
+}: {
+  icon: React.ElementType;
+  label: string;
+  title: string;
+  rates: { icon?: React.ElementType; caption: string; value: number | null }[];
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-w-0 rounded-lg border bg-muted/20 px-3 py-2" title={title}>
+      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <Icon className="size-3 shrink-0" />
+        <span className="truncate">{label}</span>
+      </div>
+      <dl className="mt-1 grid grid-cols-2 gap-2">
+        {rates.map(({ icon: RateIcon, caption, value }) => (
+          <div key={caption} className="min-w-0">
+            <dd className="flex items-center gap-0.5 font-semibold text-sm tabular-nums">
+              {RateIcon && <RateIcon className="size-3 shrink-0 text-muted-foreground" />}
+              <span className="truncate">{formatRate(value)}</span>
+            </dd>
+            <dt className="truncate text-[9px] text-muted-foreground">{caption}</dt>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-1 text-[10px] text-muted-foreground leading-snug">{children}</div>
+    </div>
+  );
+}
+
+function NetworkTile({ network }: { network: SystemResourceNetwork }) {
+  const inContainer = network.scope === "container";
+  // One or two interfaces are named; "1 interfaces" would be the usual case otherwise.
+  const active = network.interfaces.filter((i) => i.up).map((i) => i.name);
+  const summary =
+    active.length > 0 && active.length <= 2 && active.length === network.active_count
+      ? active.join(", ")
+      : t("{count} interfaces", { count: network.active_count || network.interface_count });
+  const title = [
+    inContainer
+      ? t("Traffic of this container's own network interfaces, not of the whole host.")
+      : t(
+          "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.",
+        ),
+    ...network.interfaces.map(
+      (i) => `${i.name}: ↓ ${formatRate(i.rx_bytes_per_sec)} ↑ ${formatRate(i.tx_bytes_per_sec)}`,
+    ),
+  ].join("\n");
+  const tcp = network.tcp;
+  return (
+    <RateTile
+      icon={NetworkIcon}
+      label={inContainer ? t("Network · container") : t("Network")}
+      title={title}
+      rates={[
+        { icon: ArrowDownIcon, caption: t("Download speed"), value: network.rx_bytes_per_sec },
+        { icon: ArrowUpIcon, caption: t("Upload speed"), value: network.tx_bytes_per_sec },
+      ]}
+    >
+      <div>
+        {t("Total ↓ {down} · ↑ {up}", { down: formatBytes(network.rx_bytes), up: formatBytes(network.tx_bytes) })}
+        {" · "}
+        {summary}
+      </div>
+      {tcp && (
+        <div>
+          {tcp.active_opens_per_sec != null && tcp.passive_opens_per_sec != null
+            ? t("TCP: {established} established · {outbound}/s out · {inbound}/s in", {
+                established: tcp.established,
+                outbound: tcp.active_opens_per_sec,
+                inbound: tcp.passive_opens_per_sec,
+              })
+            : t("TCP: {established} established", { established: tcp.established })}
+        </div>
+      )}
+    </RateTile>
+  );
+}
+
+function DiskIOTile({ io }: { io: SystemResourceDiskIO }) {
+  const devices =
+    io.devices.length > 0 && io.devices.length <= 2 && io.devices.length === io.device_count
+      ? io.devices.join(", ")
+      : t("{count} devices", { count: io.device_count });
+  return (
+    <RateTile
+      icon={ArrowLeftRightIcon}
+      label={t("Disk I/O")}
+      title={t("Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.")}
+      rates={[
+        { caption: t("Read speed"), value: io.read_bytes_per_sec },
+        { caption: t("Write speed"), value: io.write_bytes_per_sec },
+      ]}
+    >
+      <div>
+        {t("Total read {read} · written {written}", {
+          read: formatBytes(io.read_bytes),
+          written: formatBytes(io.write_bytes),
+        })}
+        {" · "}
+        {devices}
+      </div>
+    </RateTile>
   );
 }
 
@@ -235,15 +352,18 @@ function Meters({ resources }: { resources: SystemResources }) {
           {t("{free} free", { free: formatBytes(disk.free_bytes) })}
         </Meter>
       ))}
+      {resources.disk_io && <DiskIOTile io={resources.disk_io} />}
+      {resources.network && <NetworkTile network={resources.network} />}
       <LoadTile resources={resources} />
     </div>
   );
 }
 
 /**
- * Dashboard card: host CPU, memory, disk and load, the limits of the container
- * the server runs in, and the server process. Streams every 5 s; `paused`
- * is owned by the page so the header indicator stops with it.
+ * Dashboard card: host CPU, memory, disk and load, network and disk throughput,
+ * the limits of the container the server runs in, and the server process.
+ * Streams every 5 s; `paused` is owned by the page so the header indicator stops
+ * with it.
  */
 export function SystemResourcesCard({
   paused,
@@ -301,7 +421,7 @@ export function SystemResourcesCard({
   } else {
     body = (
       <div aria-busy="true" className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
-        {["cpu", "memory", "disk", "load"].map((slot) => (
+        {["cpu", "memory", "disk", "disk-io", "network", "load"].map((slot) => (
           <div key={slot} className="h-[72px] animate-pulse rounded-lg border bg-muted/20" />
         ))}
       </div>
@@ -358,8 +478,8 @@ export function SystemResourcesCard({
 }
 
 /**
- * Compact summary for the dashboard header: CPU, memory and the fullest disk,
- * tinted by the worst level. Renders nothing until there is something to
+ * Compact summary for the dashboard header: CPU, memory, the fullest disk and the
+ * network speed, tinted by the worst level. Renders nothing until there is something to
  * summarise (first load, a lost connection, a server that is not on Linux).
  */
 export function SystemResourcesIndicator({ paused }: { paused: boolean }) {
@@ -370,11 +490,24 @@ export function SystemResourcesIndicator({ paused }: { paused: boolean }) {
   const cpu = formatPercent(resources.cpu?.percent, 0);
   const memory = formatPercent(resources.memory?.percent, 0);
   const disk = formatPercent(maxDiskPercent(resources), 0);
+  const down = resources.network?.rx_bytes_per_sec;
+  const up = resources.network?.tx_bytes_per_sec;
+  const hasNetwork = down != null && up != null;
   return (
     <button
       type="button"
       onClick={() => document.getElementById(CARD_ID)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-      aria-label={t("System resources: CPU {cpu}, memory {memory}, disk {disk}", { cpu, memory, disk })}
+      aria-label={
+        hasNetwork
+          ? t("System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}", {
+              cpu,
+              memory,
+              disk,
+              down: formatRate(down),
+              up: formatRate(up),
+            })
+          : t("System resources: CPU {cpu}, memory {memory}, disk {disk}", { cpu, memory, disk })
+      }
       className={cn(
         "inline-flex items-center gap-2.5 rounded-full border px-2.5 py-1 text-[10px] tabular-nums transition-colors hover:bg-muted/40",
         level === "normal" ? "text-muted-foreground" : LEVEL_BADGE[level],
@@ -393,6 +526,14 @@ export function SystemResourcesIndicator({ paused }: { paused: boolean }) {
         <HardDriveIcon className="size-3" />
         {disk}
       </span>
+      {hasNetwork && (
+        <span className="hidden items-center gap-1 sm:inline-flex">
+          <ArrowDownIcon className="size-3" />
+          {formatRate(down)}
+          <ArrowUpIcon className="size-3" />
+          {formatRate(up)}
+        </span>
+      )}
     </button>
   );
 }

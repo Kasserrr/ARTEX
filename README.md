@@ -1068,8 +1068,9 @@ server {
 
 **WebSocket behind a proxy**: the dashboard's system resource monitor uses a WebSocket
 (`wss://your.domain.com/api/system/resources/ws`), so the proxy must forward the upgrade as in the
-last `location`. ARTEX accepts it only from its own origin, scheme included. Behind a proxy that
-terminates TLS, it knows that the page is HTTPS only from a trusted `X-Forwarded-Proto`: set
+last `location`. ARTEX accepts it only from its own origin, scheme included, or from an origin in
+`ARTEX_CORS_ORIGINS` ([split deployment](#split-deployment-console-on-cloudflare-workers-api-on-its-own-host)).
+Behind a proxy that terminates TLS, it knows that the page is HTTPS only from a trusted `X-Forwarded-Proto`: set
 `ARTEX_TRUSTED_PROXIES` as described below, or the card stays on "Reconnecting…".
 
 **Login rate limit behind a proxy**: login allows 10 attempts per minute per client IP. Behind a
@@ -1121,7 +1122,114 @@ HTTPS upgrade).
 
 > Only when SSE needs a different origin from the page (e.g. a dedicated subdomain) should you set
 > `NEXT_PUBLIC_SSE_BASE` **at build time** (it is baked into the static bundle during `next build`;
-> setting it at container runtime has no effect).
+> setting it at container runtime has no effect). A console built with `NEXT_PUBLIC_API_BASE` (next
+> section) sends its streams there and does not need it.
+
+### Split deployment: console on Cloudflare Workers, API on its own host
+
+By default the server delivers the console itself, on the same origin as the API. The console can
+also be hosted as a static site elsewhere and call the API across origins:
+
+```
+Browser ── https://console.example.com ───────► Cloudflare Worker (static assets: web/out-cf)
+   │
+   ├─ fetch / SSE  https://api.console.example.com/api/…   (CORS, Authorization: Bearer)
+   └─ WebSocket    wss://api.console.example.com/api/system/resources/ws
+                                   │
+                                 nginx :443 ──► 127.0.0.1:8787  ARTEX
+```
+
+| Setting | Where | Meaning |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_BASE` | build time of the console (environment or `web/.env.cf.local`) | origin of the API; empty keeps every URL on the page's own origin |
+| `ARTEX_CORS_ORIGINS` | server | comma-separated exact origins (`https://host[:port]`) of consoles that may call the API and open its WebSocket; empty allows the console's own origin only |
+| `ARTEX_API_ONLY=1` / `-api-only` | server, optional | the server answers 404 outside `/api/`; off by default, so the embedded console stays available as a fallback |
+
+1. **API host.** Point `api.console.example.com` at the server and add the nginx configuration
+   below. A wildcard certificate matches one label only: `*.example.com` does not cover
+   `api.console.example.com`, on nginx or on Cloudflare's edge. A DNS-only (grey cloud) record needs
+   no edge certificate, and keeps Cloudflare's request body limit and idle timeouts away from
+   uploads and streams.
+2. **Server.** Start ARTEX with `ARTEX_CORS_ORIGINS=https://console.example.com` (with Docker Compose,
+   in `.env`), and set `ARTEX_TRUSTED_PROXIES` as described above.
+3. **Console.** Put your hostname in `routes` of `web/wrangler.jsonc` (its zone must be in your
+   Cloudflare account, and the name must have no other DNS record), then:
+
+   ```bash
+   cd web
+   npm ci
+   npx wrangler@4 login      # once; or CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
+   NEXT_PUBLIC_API_BASE=https://api.console.example.com npm run deploy:cf
+   ```
+
+   `npm run build:cf` only builds. It writes `web/out-cf/`, with a `_headers` file whose CSP
+   `connect-src` names the API origin, and leaves no `web/out/` behind, which is what the binary
+   embeds. `npm run preview:cf` serves the result on `http://localhost:8790`; to try it against a
+   server, that origin must be in `ARTEX_CORS_ORIGINS` as well.
+4. When the new console works, optionally set `ARTEX_API_ONLY=1`.
+
+```nginx
+server {
+    listen 80;
+    server_name api.console.example.com;
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;                      # nginx < 1.25.1: "listen 443 ssl http2;" instead
+    server_name api.console.example.com;
+
+    # Must name api.console.example.com: *.example.com does not match it.
+    ssl_certificate     /etc/letsencrypt/live/api.console.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.console.example.com/privkey.pem;
+
+    # 512 MiB combined file limit plus 1 MiB of multipart metadata.
+    client_max_body_size 513m;
+    proxy_request_buffering off;
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    # SSE: no buffering, long timeouts, HTTP/1.1 to the upstream.
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 3600s;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+
+    # No add_header Access-Control-* here and no OPTIONS handling: ARTEX answers
+    # CORS itself (ARTEX_CORS_ORIGINS). A second Access-Control-Allow-Origin
+    # makes browsers reject the response.
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8787;
+    }
+
+    # WebSocket of the system resource monitor. proxy_set_header lines here
+    # replace the inherited ones, so they are repeated.
+    location = /api/system/resources/ws {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+
+    # Drop this location to keep the embedded console reachable as a fallback.
+    location / { return 404; }
+}
+```
+
+The session is a Bearer token in the `localStorage` of the console's origin and never a cookie, so
+the API sends no `Access-Control-Allow-Credentials`, and a listed origin can do nothing without a
+token. But whoever can publish to the console's host (the Cloudflare account, a leaked API token) can
+serve JavaScript that reads that token: protect the account, and list only origins you control.
+Update the server before the console when both change.
 
 ---
 

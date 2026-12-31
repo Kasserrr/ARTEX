@@ -60,7 +60,7 @@ const sources = {
 
 // browser loads the API client against a fake browser with a stored session.
 // respond(url, init) returns { status, body } for each request.
-function browser(respond, protocol = "https:") {
+function browser(respond, protocol = "https:", env = { NEXT_PUBLIC_SSE_BASE: "" }) {
   const storage = new Map([["artex_token", "synthetic-session"]]);
   const window = { location: { protocol, href: "/tasks" } };
   const downloads = [];
@@ -94,8 +94,8 @@ function browser(respond, protocol = "https:") {
         exports: loaded[name],
         require,
         window,
-        // Empty base keeps sseUrl same-origin; the test checks the constructor arguments.
-        process: { env: { NEXT_PUBLIC_SSE_BASE: "" } },
+        // By default an empty base keeps sseUrl same-origin; the test checks the constructor arguments.
+        process: { env },
         document,
         Headers,
         FormData,
@@ -333,6 +333,17 @@ test("openSSE wires the token getter and clearSession into SSEStream", () => {
   assert.equal(url, "/events");
   assert.equal(getToken, b.getToken);
   assert.equal(unauthorized, b.clearSession);
+});
+
+test("with NEXT_PUBLIC_API_BASE, calls and streams go to the API origin", async () => {
+  const b = browser(() => ({ status: 200, body: '{"count":3}' }), "https:", {
+    NEXT_PUBLIC_API_BASE: "https://api.example.test",
+  });
+  await b.api.interceptPendingCount();
+  assert.equal(b.requests[0].url, "https://api.example.test/api/intercept/pending/count");
+  assert.equal(b.requests[0].init.credentials, "same-origin");
+  b.openSSE("/api/logs/stream?since=0");
+  assert.equal(b.sseCalls[0][0], "https://api.example.test/api/logs/stream?since=0");
 });
 
 test("a 401 from /auth/login keeps the session and reports the server message", async () => {

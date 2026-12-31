@@ -851,13 +851,15 @@ func originMatchesScheme(r *http.Request, scheme string) bool {
 // that is not a browser, or exactly one that is this console's own). WebSockets
 // are not covered by CORS, so this is the only origin check they get. Unlike
 // there, a trusted proxy may terminate TLS, so the scheme comes from isHTTPS.
+// A console served from an origin in ARTEX_CORS_ORIGINS is allowed as well; any
+// other origin is refused with 403.
 func (s *Server) websocketOriginOK(r *http.Request) bool {
 	scheme := "http"
 	if s.isHTTPS(r) {
 		scheme = "https"
 	}
 	origins := r.Header.Values("Origin")
-	return len(origins) == 0 || len(origins) == 1 && originMatchesScheme(r, scheme)
+	return len(origins) == 0 || len(origins) == 1 && (originMatchesScheme(r, scheme) || s.originListed(r))
 }
 
 // hostWithPort returns host in lower case with its port, the scheme's default

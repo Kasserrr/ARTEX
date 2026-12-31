@@ -1597,6 +1597,9 @@ export interface SystemResources {
   } | null;
   /** "data" is the ARTEX data directory, "root" is /. One entry when both are on the same filesystem. */
   disks: SystemResourceDisk[];
+  /** Absent from servers older than the network monitor. */
+  network?: SystemResourceNetwork | null;
+  disk_io?: SystemResourceDiskIO | null;
   container: SystemResourceContainer | null;
   process: SystemResourceProcess;
   host_uptime_seconds: number | null;
@@ -1610,6 +1613,50 @@ export interface SystemResourceDisk {
   /** Space an unprivileged user can still write, as df reports it. */
   free_bytes: number;
   percent: number;
+}
+
+export interface SystemResourceNetwork {
+  /** "host": the machine's network cards. "container": only the interfaces of the container the server runs in. */
+  scope: "host" | "container";
+  /** Bytes per second since the previous sample. Null until the server has two samples. */
+  rx_bytes_per_sec: number | null;
+  tx_bytes_per_sec: number | null;
+  /** Kernel counters of the counted interfaces. */
+  rx_bytes: number;
+  tx_bytes: number;
+  interface_count: number;
+  /** Counted interfaces whose link is up. */
+  active_count: number;
+  /** At most 8, by name. */
+  interfaces: SystemResourceNetworkInterface[];
+  /** TCP of the same network namespace, IPv4 and IPv6. */
+  tcp: {
+    established: number;
+    /** Outbound connects per second; null until the server has two samples. */
+    active_opens_per_sec: number | null;
+    /** Accepted connections per second. */
+    passive_opens_per_sec: number | null;
+  } | null;
+}
+
+export interface SystemResourceNetworkInterface {
+  name: string;
+  up: boolean;
+  rx_bytes_per_sec: number | null;
+  tx_bytes_per_sec: number | null;
+  rx_bytes: number;
+  tx_bytes: number;
+}
+
+/** Whole disks of the machine, also when the server runs in a container. */
+export interface SystemResourceDiskIO {
+  read_bytes_per_sec: number | null;
+  write_bytes_per_sec: number | null;
+  read_bytes: number;
+  write_bytes: number;
+  device_count: number;
+  /** At most 8, by name. */
+  devices: string[];
 }
 
 export interface SystemResourceContainer {

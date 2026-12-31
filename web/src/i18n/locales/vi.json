@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "Không lấy được tài nguyên hệ thống: {error}",
   "Connection lost": "Mất kết nối",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "CPU, bộ nhớ, ổ đĩa và tải của host chỉ khả dụng khi máy chủ chạy trên Linux. Thống kê tiến trình được hiển thị bên dưới.",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Tài nguyên hệ thống: CPU {cpu}, bộ nhớ {memory}, ổ đĩa {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Tài nguyên hệ thống: CPU {cpu}, bộ nhớ {memory}, ổ đĩa {disk}",
+  "Network": "Mạng",
+  "Network · container": "Mạng · container",
+  "Download speed": "Tải xuống",
+  "Upload speed": "Tải lên",
+  "Total ↓ {down} · ↑ {up}": "Tổng ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} giao diện mạng",
+  "TCP: {established} established": "TCP: {established} đã thiết lập",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP: {established} đã thiết lập · {outbound}/s đi · {inbound}/s đến",
+  "Disk I/O": "I/O ổ đĩa",
+  "Read speed": "Đọc",
+  "Write speed": "Ghi",
+  "Total read {read} · written {written}": "Tổng đã đọc {read} · đã ghi {written}",
+  "{count} devices": "{count} thiết bị",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "Tài nguyên hệ thống: CPU {cpu}, bộ nhớ {memory}, ổ đĩa {disk}, mạng tải xuống {down}, tải lên {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "Lưu lượng trên các card mạng của máy. Bridge, giao diện container và tunnel được bỏ qua để không tính trùng.",
+  "Traffic of this container's own network interfaces, not of the whole host.": "Lưu lượng của các giao diện mạng thuộc container này, không phải của toàn bộ host.",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "Toàn bộ các ổ đĩa của máy. Phân vùng và volume xếp chồng được bỏ qua để không tính trùng."
 }

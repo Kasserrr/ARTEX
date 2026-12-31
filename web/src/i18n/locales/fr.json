@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "Ressources système indisponibles : {error}",
   "Connection lost": "Connexion perdue",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "Le CPU, la mémoire, le disque et la charge de l'hôte ne sont disponibles que lorsque le serveur s'exécute sous Linux. Les statistiques du processus sont affichées ci-dessous.",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Ressources système : CPU {cpu}, mémoire {memory}, disque {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Ressources système : CPU {cpu}, mémoire {memory}, disque {disk}",
+  "Network": "Réseau",
+  "Network · container": "Réseau · conteneur",
+  "Download speed": "Réception",
+  "Upload speed": "Émission",
+  "Total ↓ {down} · ↑ {up}": "Total ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} interfaces",
+  "TCP: {established} established": "TCP : {established} établies",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP : {established} établies · {outbound}/s sortantes · {inbound}/s entrantes",
+  "Disk I/O": "E/S disque",
+  "Read speed": "Lecture",
+  "Write speed": "Écriture",
+  "Total read {read} · written {written}": "Total lu {read} · écrit {written}",
+  "{count} devices": "{count} périphériques",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "Ressources système : CPU {cpu}, mémoire {memory}, disque {disk}, réseau réception {down}, émission {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "Trafic des cartes réseau de la machine. Les ponts et les interfaces de conteneurs et de tunnels sont exclus pour ne rien compter deux fois.",
+  "Traffic of this container's own network interfaces, not of the whole host.": "Trafic des interfaces réseau de ce conteneur, et non de l'hôte entier.",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "Disques entiers de la machine. Les partitions et les volumes empilés sont exclus pour ne rien compter deux fois."
 }

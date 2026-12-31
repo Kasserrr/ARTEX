@@ -1,4 +1,4 @@
-import { getToken } from "@/lib/api-fetch";
+import { apiWebSocketUrl, getToken } from "@/lib/api-fetch";
 
 /** What a connection reports. onClose comes exactly once, unless close() was called first. */
 export interface ResourceSocketHandlers {
@@ -19,15 +19,15 @@ const PROTOCOL = "artex.resources.v1";
 const BEARER_PREFIX = "artex.bearer.";
 
 /**
- * Opens GET /api/system/resources/ws on the page's own host, over wss: on an
- * https: page. A browser cannot set Authorization on a WebSocket and the session
+ * Opens GET /api/system/resources/ws on the API origin: the page's own host
+ * (wss: on an https: page), or NEXT_PUBLIC_API_BASE when the console is hosted
+ * elsewhere. A browser cannot set Authorization on a WebSocket and the session
  * must never be part of a URL, so the token goes in the offered subprotocols.
  */
 export function openResourceSocket({ onOpen, onMessage, onClose }: ResourceSocketHandlers): ResourceSocket {
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const token = getToken();
   const ws = new WebSocket(
-    `${protocol}//${window.location.host}/api/system/resources/ws`,
+    apiWebSocketUrl("/api/system/resources/ws"),
     token ? [PROTOCOL, `${BEARER_PREFIX}${token}`] : [PROTOCOL],
   );
   ws.onopen = onOpen;

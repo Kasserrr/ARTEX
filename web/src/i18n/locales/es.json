@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "Los recursos del sistema no están disponibles: {error}",
   "Connection lost": "Conexión perdida",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "La CPU, la memoria, el disco y la carga del host solo están disponibles cuando el servidor se ejecuta en Linux. Las estadísticas del proceso se muestran abajo.",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Recursos del sistema: CPU {cpu}, memoria {memory}, disco {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Recursos del sistema: CPU {cpu}, memoria {memory}, disco {disk}",
+  "Network": "Red",
+  "Network · container": "Red · contenedor",
+  "Download speed": "Bajada",
+  "Upload speed": "Subida",
+  "Total ↓ {down} · ↑ {up}": "Total ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} interfaces",
+  "TCP: {established} established": "TCP: {established} establecidas",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP: {established} establecidas · {outbound}/s salientes · {inbound}/s entrantes",
+  "Disk I/O": "E/S de disco",
+  "Read speed": "Lectura",
+  "Write speed": "Escritura",
+  "Total read {read} · written {written}": "Total leído {read} · escrito {written}",
+  "{count} devices": "{count} dispositivos",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "Recursos del sistema: CPU {cpu}, memoria {memory}, disco {disk}, red bajada {down}, subida {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "Tráfico de las tarjetas de red de la máquina. Los puentes y las interfaces de contenedores y túneles se excluyen para no contar nada dos veces.",
+  "Traffic of this container's own network interfaces, not of the whole host.": "Tráfico de las interfaces de red de este contenedor, no de todo el host.",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "Discos completos de la máquina. Las particiones y los volúmenes apilados se excluyen para no contar nada dos veces."
 }

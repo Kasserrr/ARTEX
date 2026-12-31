@@ -52,6 +52,8 @@ type configSnapshot struct {
 	NoiseProfile      string   `json:"noise_profile"`
 	UntrustedBoundary bool     `json:"untrusted_boundary"`
 	TrustedProxies    []string `json:"trusted_proxies"`
+	CORSOrigins       []string `json:"cors_origins"`
+	APIOnly           bool     `json:"api_only"`
 }
 
 // logConfigSnapshot emits one structured line so an operator can reproduce the
@@ -126,6 +128,8 @@ func run() int {
 		sharedBrowser            = flag.Bool("shared-browser", envBool("ARTEX_SHARED_BROWSER", false), clihelp.T("opt-in: run a shared browser with live view and operator take-over in the web UI; default false gives each agent run a private headless browser (env ARTEX_SHARED_BROWSER)", "opt-in: menjalankan browser bersama dengan tampilan langsung dan pengambilalihan oleh operator di UI web; default false membuat setiap proses agen menggunakan browser headless privat (env ARTEX_SHARED_BROWSER)"))
 		sharedBrowserHeaded      = flag.Bool("shared-browser-headed", envBool("ARTEX_BROWSER_HEADED", false), clihelp.T("opt-in: launch the shared browser headed instead of headless so an operator can complete an interactive login; requires DISPLAY on the server host (env ARTEX_BROWSER_HEADED)", "opt-in: menjalankan browser bersama dalam mode headed, bukan headless, agar operator dapat menyelesaikan login interaktif; memerlukan DISPLAY di host server (env ARTEX_BROWSER_HEADED)"))
 		sharedBrowserLockTimeout = flag.Duration("shared-browser-lock-timeout", envDuration("ARTEX_SHARED_BROWSER_LOCK_TIMEOUT", server.DefaultSharedBrowserLockTimeout), clihelp.T("how long an idle operator take-over or ask_operator hold keeps the shared browser before automatically expiring (env ARTEX_SHARED_BROWSER_LOCK_TIMEOUT)", "berapa lama pengambilalihan operator saat idle atau penahanan ask_operator menahan browser bersama sebelum berakhir otomatis (env ARTEX_SHARED_BROWSER_LOCK_TIMEOUT)"))
+		// For a console hosted on another origin; the embedded one stays on by default.
+		apiOnly = flag.Bool("api-only", envBool("ARTEX_API_ONLY", false), clihelp.T("serve only /api/*; the embedded web UI answers 404, for a console hosted elsewhere (see ARTEX_CORS_ORIGINS) (env ARTEX_API_ONLY)", "hanya melayani /api/*; UI web tertanam menjawab 404, untuk konsol yang di-host di tempat lain (lihat ARTEX_CORS_ORIGINS) (env ARTEX_API_ONLY)"))
 		// Development escape of the isolation self-test, off by default (prefer ARTEX_ALLOW_UNISOLATED=1).
 		devNoIsolation = flag.Bool(server.DevNoIsolationFlag, false, clihelp.T("DEVELOPMENT ONLY: start even when the agent isolation self-test fails (legacy alias for ARTEX_ALLOW_UNISOLATED=1); agent processes and file tools may then read the server's keys, config and database credentials", "KHUSUS PENGEMBANGAN: tetap mulai meskipun uji mandiri isolasi agen gagal (alias lama untuk ARTEX_ALLOW_UNISOLATED=1); proses agen dan alat berkas kemudian dapat membaca kunci server, konfigurasi, dan kredensial basis data"))
 		// Offline/atomic secret rotation helper invoked by scripts/rotate-secrets.sh.
@@ -233,6 +237,16 @@ func run() int {
 		slog.Error("[config] invalid ARTEX_FRAME_ANCESTORS", "err", err)
 		return 1
 	}
+	// Consoles hosted on another origin (README: split deployment) that may call the API.
+	corsOrigins, err := server.ParseCORSOrigins(os.Getenv("ARTEX_CORS_ORIGINS"))
+	if err != nil {
+		slog.Error("[config] invalid ARTEX_CORS_ORIGINS", "err", err)
+		return 1
+	}
+	if *apiOnly && len(corsOrigins) == 0 {
+		// Not an error: a reverse proxy may serve the console and the API under one host.
+		slog.Warn("[config] ARTEX_API_ONLY is set without ARTEX_CORS_ORIGINS: a console on another origin cannot reach this API")
+	}
 
 	// NewManager resolves the DSN too, but does so internally. Calling
 	// PostgresDSN here is idempotent (no connection, no side effects) and lets
@@ -255,6 +269,8 @@ func run() int {
 		NoiseProfile:      egress.ProfileFromEnv().Name,
 		UntrustedBoundary: agent.UntrustedBoundaryEnabled(),
 		TrustedProxies:    trustedAddrs,
+		CORSOrigins:       corsOrigins,
+		APIOnly:           *apiOnly,
 	})
 
 	// Bind before anything that a live server on the same data also uses. Preparing
@@ -357,7 +373,7 @@ func run() int {
 		server.LogSandboxOffBanner()
 	}
 
-	srv := server.New(ctx, mgr, skillDir, *dataDir, keyDir, server.WithSecretScrub(), server.WithTrustedProxies(trusted), server.WithFrameAncestors(frameAncestors), server.WithExecPrivilege(priv), server.WithIsolationStatus(isolation), server.WithSharedBrowser(*sharedBrowser), server.WithSharedBrowserHeaded(*sharedBrowserHeaded), server.WithSharedBrowserLockTimeout(*sharedBrowserLockTimeout), server.WithSandbox(sandboxClient, sandboxCfg.Mode))
+	srv := server.New(ctx, mgr, skillDir, *dataDir, keyDir, server.WithSecretScrub(), server.WithTrustedProxies(trusted), server.WithFrameAncestors(frameAncestors), server.WithCORSOrigins(corsOrigins), server.WithAPIOnly(*apiOnly), server.WithExecPrivilege(priv), server.WithIsolationStatus(isolation), server.WithSharedBrowser(*sharedBrowser), server.WithSharedBrowserHeaded(*sharedBrowserHeaded), server.WithSharedBrowserLockTimeout(*sharedBrowserLockTimeout), server.WithSandbox(sandboxClient, sandboxCfg.Mode))
 	// ReadTimeout bounds how long the request headers and body may take to arrive.
 	// It does not limit how long a handler runs, so an event stream stays open.
 	// WriteTimeout is left unset: a write deadline would cut that stream.

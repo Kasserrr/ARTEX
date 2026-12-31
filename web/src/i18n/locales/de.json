@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "Systemressourcen sind nicht verfügbar: {error}",
   "Connection lost": "Verbindung unterbrochen",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "CPU, Arbeitsspeicher, Datenträger und Last des Hosts sind nur verfügbar, wenn der Server unter Linux läuft. Die Prozessstatistiken stehen unten.",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Systemressourcen: CPU {cpu}, Arbeitsspeicher {memory}, Datenträger {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Systemressourcen: CPU {cpu}, Arbeitsspeicher {memory}, Datenträger {disk}",
+  "Network": "Netzwerk",
+  "Network · container": "Netzwerk · Container",
+  "Download speed": "Download",
+  "Upload speed": "Upload",
+  "Total ↓ {down} · ↑ {up}": "Gesamt ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} Schnittstellen",
+  "TCP: {established} established": "TCP: {established} aufgebaut",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP: {established} aufgebaut · {outbound}/s ausgehend · {inbound}/s eingehend",
+  "Disk I/O": "Datenträger-E/A",
+  "Read speed": "Lesen",
+  "Write speed": "Schreiben",
+  "Total read {read} · written {written}": "Gesamt gelesen {read} · geschrieben {written}",
+  "{count} devices": "{count} Geräte",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "Systemressourcen: CPU {cpu}, Arbeitsspeicher {memory}, Datenträger {disk}, Netzwerk Download {down}, Upload {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "Datenverkehr auf den Netzwerkkarten der Maschine. Bridges, Container- und Tunnel-Schnittstellen bleiben außen vor, damit nichts doppelt gezählt wird.",
+  "Traffic of this container's own network interfaces, not of the whole host.": "Datenverkehr der eigenen Netzwerkschnittstellen dieses Containers, nicht des gesamten Hosts.",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "Ganze Datenträger der Maschine. Partitionen und gestapelte Volumes bleiben außen vor, damit nichts doppelt gezählt wird."
 }

@@ -3,6 +3,8 @@
 **/node_modules
 web/.next
 web/out
+web/out-cf
+web/.wrangler
 server/webui/dist
 /artex
 /data

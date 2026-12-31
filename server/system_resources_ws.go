@@ -37,11 +37,12 @@ func (rs *resourceSampler) pushDelay(snap systemResourcesResponse) time.Duration
 	return resourceSampleInterval
 }
 
-// GET /api/system/resources/ws — a WebSocket with CPU, memory, disk and load of
-// the machine, the limits of the container the server runs in, and the Go
-// process itself. It sends the latest snapshot at once and then every 5 s, from
-// the sampler's cache. The client may send {"type":"refresh"} for a fresh
-// sample; requests that arrive within resourceRefreshGap share one answer.
+// GET /api/system/resources/ws — a WebSocket with CPU, memory, disk, load,
+// network and disk I/O of the machine, the limits of the container the server
+// runs in, and the Go process itself. It sends the latest snapshot at once and
+// then every 5 s, from the sampler's cache. The client may send
+// {"type":"refresh"} for a fresh sample; requests that arrive within
+// resourceRefreshGap share one answer.
 // requireAuth answers 401 without a valid session, and the session is checked
 // again before every frame.
 func (s *Server) systemResourcesWS(w http.ResponseWriter, r *http.Request) {

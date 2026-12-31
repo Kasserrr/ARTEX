@@ -1,0 +1,14 @@
+{
+  // The ARTEX console as a static site on Cloudflare Workers. Built by
+  // `npm run build:cf` into ./out-cf; the API runs elsewhere (README: split deployment).
+  "name": "artex-console",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "karryhackhack.kasserrr.org", "custom_domain": true }],
+  "assets": {
+    "directory": "./out-cf",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

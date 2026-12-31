@@ -1,17 +1,13 @@
 import type { LLMCachePolicy, LLMPolicyInput } from "@/lib/types";
 
-// Real backend client. /api/* is proxied to the Go backend (next.config rewrites).
-// Returns the domain types in lib/types.ts. Shapes match the backend handlers;
-// a few fields the backend serializes differently (e.g. created_at as a unix int)
-// are passed through and formatted at the call site.
-
-// Real backend client. /api/* is proxied to the Go backend (next.config rewrites).
+// Real backend client. /api/* is served by the Go backend on the page's own origin,
+// proxied to it (next.config rewrites, dev only), or sent to NEXT_PUBLIC_API_BASE.
 // Returns the domain types in lib/types.ts. Shapes match the backend handlers;
 // a few fields the backend serializes differently (e.g. created_at as a unix int)
 // are passed through and formatted at the call site.
 
 import { t } from "@/i18n";
-import { ApiError, apiFetch, errorMessage, getToken } from "@/lib/api-fetch";
+import { ApiError, apiBase, apiFetch, errorMessage, getToken } from "@/lib/api-fetch";
 import { clearSession } from "@/lib/auth";
 import type { ChatMention } from "@/lib/chat-mentions";
 import { shouldUseChunkedUpload, type UploadOptions, uploadFilesChunked } from "@/lib/chunked-upload";
@@ -227,7 +223,9 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // EventSource opens but receives 0 messages). So in dev only we connect straight
 // to the Go backend on :8787, whose CORS is open.
 //
-// Override either default with NEXT_PUBLIC_SSE_BASE (set it to "" to force same-origin).
+// With NEXT_PUBLIC_API_BASE set, streams go to that origin as well.
+//
+// Override any of these with NEXT_PUBLIC_SSE_BASE (set it to "" to force same-origin).
 // openSSE sends Authorization on both same-origin and direct development streams;
 // a reusable session token never becomes part of the URL.
 // mockReport returns a canned Markdown report for the demo.
@@ -256,9 +254,10 @@ function mockReport(_task?: string): string {
 export function sseUrl(path: string): string {
   const base =
     process.env.NEXT_PUBLIC_SSE_BASE ??
-    (process.env.NODE_ENV !== "production" && typeof window !== "undefined"
-      ? `${window.location.protocol}//${window.location.hostname}:8787`
-      : "");
+    (apiBase() ||
+      (process.env.NODE_ENV !== "production" && typeof window !== "undefined"
+        ? `${window.location.protocol}//${window.location.hostname}:8787`
+        : ""));
   if (!base) {
     return path;
   }

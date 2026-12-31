@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "Sistem kaynakları kullanılamıyor: {error}",
   "Connection lost": "Bağlantı koptu",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "Ana makinenin CPU, bellek, disk ve yük verileri yalnızca sunucu Linux üzerinde çalışırken kullanılabilir. Süreç istatistikleri aşağıda gösterilir.",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Sistem kaynakları: CPU {cpu}, bellek {memory}, disk {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Sistem kaynakları: CPU {cpu}, bellek {memory}, disk {disk}",
+  "Network": "Ağ",
+  "Network · container": "Ağ · kapsayıcı",
+  "Download speed": "İndirme",
+  "Upload speed": "Yükleme",
+  "Total ↓ {down} · ↑ {up}": "Toplam ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} arayüz",
+  "TCP: {established} established": "TCP: {established} kurulu",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP: {established} kurulu · {outbound}/s giden · {inbound}/s gelen",
+  "Disk I/O": "Disk G/Ç",
+  "Read speed": "Okuma",
+  "Write speed": "Yazma",
+  "Total read {read} · written {written}": "Toplam okunan {read} · yazılan {written}",
+  "{count} devices": "{count} aygıt",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "Sistem kaynakları: CPU {cpu}, bellek {memory}, disk {disk}, ağ indirme {down}, yükleme {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "Makinenin ağ kartlarındaki trafik. Köprüler ile kapsayıcı ve tünel arayüzleri, hiçbir şey iki kez sayılmasın diye hariç tutulur.",
+  "Traffic of this container's own network interfaces, not of the whole host.": "Tüm ana makinenin değil, yalnızca bu kapsayıcının ağ arayüzlerinin trafiği.",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "Makinenin tüm diskleri. Bölümler ve yığılmış birimler, hiçbir şey iki kez sayılmasın diye hariç tutulur."
 }

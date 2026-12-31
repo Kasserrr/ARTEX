@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "無法取得系統資源：{error}",
   "Connection lost": "連線已中斷",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "主機的 CPU、記憶體、磁碟與負載資料僅在伺服器於 Linux 上執行時可用，下方顯示處理程序統計資訊。",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "系統資源：CPU {cpu}，記憶體 {memory}，磁碟 {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "系統資源：CPU {cpu}，記憶體 {memory}，磁碟 {disk}",
+  "Network": "網路",
+  "Network · container": "網路 · 容器",
+  "Download speed": "下載",
+  "Upload speed": "上傳",
+  "Total ↓ {down} · ↑ {up}": "累計 ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} 個網路介面",
+  "TCP: {established} established": "TCP：已建立 {established}",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP：已建立 {established} · 連出 {outbound}/s · 連入 {inbound}/s",
+  "Disk I/O": "磁碟 I/O",
+  "Read speed": "讀取",
+  "Write speed": "寫入",
+  "Total read {read} · written {written}": "累計讀取 {read} · 寫入 {written}",
+  "{count} devices": "{count} 顆磁碟",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "系統資源：CPU {cpu}，記憶體 {memory}，磁碟 {disk}，網路下載 {down}，上傳 {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "本機實體網路卡的流量。橋接器、容器與通道介面不計入，避免重複統計。",
+  "Traffic of this container's own network interfaces, not of the whole host.": "僅為本容器自身網路介面的流量，不代表整台主機。",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "本機整顆磁碟的讀寫。分割區與堆疊磁碟區（LVM、RAID 等）不計入，避免重複統計。"
 }

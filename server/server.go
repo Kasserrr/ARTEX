@@ -119,6 +119,9 @@ type Server struct {
 	trustedProxies []netip.Prefix // ARTEX_TRUSTED_PROXIES; see clientIP
 	frameAncestors string         // ARTEX_FRAME_ANCESTORS; empty keeps 'self' / SAMEORIGIN
 
+	corsOrigins map[string]struct{} // ARTEX_CORS_ORIGINS in canonical form; empty allows the console's own origin only
+	apiOnly     bool                // ARTEX_API_ONLY; see handlerFor
+
 	// concMu serializes concurrency-cap decisions (admission + reconcile) so a
 	// scheduler tick and an HTTP settings change / task creation can't both count
 	// free slots off the same snapshot and over-promote past the limit.
@@ -143,8 +146,8 @@ type Server struct {
 
 	readyPG readyCache
 
-	// resources samples CPU, memory, disk and load for the WebSocket
-	// GET /api/system/resources/ws (system_resources_ws.go). The first
+	// resources samples CPU, memory, disk, load, network and disk I/O for the
+	// WebSocket GET /api/system/resources/ws (system_resources_ws.go). The first
 	// connection starts its background loop.
 	resources resourceSampler
 
@@ -1670,8 +1673,9 @@ func (s *Server) handlerFor(mux *apiMux) http.Handler {
 	// /api/* goes through CORS, JWT and the route permission check (routes.go);
 	// everything else is served by the embedded frontend (public — auth is
 	// enforced client-side and on the API). With the
-	// no-embed build the webui handler just 404s (run `next dev` separately).
-	securedAPI := cors(s.requireAuth(s.requirePerm(mux)))
+	// no-embed build the webui handler just 404s (run `next dev` separately),
+	// and with ARTEX_API_ONLY there is no console on this host at all.
+	securedAPI := corsFor(s.originListed, s.requireAuth(s.requirePerm(mux)))
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Set no-store before auth so live security data and 401/503 responses
 		// cannot be reused from a browser or proxy cache.
@@ -1687,12 +1691,16 @@ func (s *Server) handlerFor(mux *apiMux) http.Handler {
 	})
 	root := http.NewServeMux()
 	root.Handle("/api/", api)
-	webui := s.webuiHandler()
-	root.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// Document-only headers; the shared ones come from securityHeaders.
-		consoleHeaders(w.Header())
-		webui.ServeHTTP(w, r)
-	})
+	if s.apiOnly {
+		root.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { writeErr(w, 404, "Not found") })
+	} else {
+		webui := s.webuiHandler()
+		root.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			// Document-only headers; the shared ones come from securityHeaders.
+			consoleHeaders(w.Header())
+			webui.ServeHTTP(w, r)
+		})
+	}
 	return s.securityHeaders(limitRequestBody(root))
 }
 
@@ -6354,6 +6362,24 @@ func (s *Server) gc(w http.ResponseWriter, r *http.Request) {
 
 // --- utils ---
 
+// Values sent to the console's own origin and to the loopback dev console.
+const (
+	corsAllowMethods = "GET,POST,PUT,DELETE,OPTIONS"
+	corsAllowHeaders = "Content-Type, Authorization, Last-Event-ID"
+)
+
+// Values sent to an origin from ARTEX_CORS_ORIGINS. Such a console makes every
+// call across origins, so it also needs what a same-origin page never asks a
+// preflight for: PATCH, the Range of a log tail, and the response headers its
+// downloads read.
+const (
+	corsListedAllowMethods  = "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+	corsListedAllowHeaders  = "Content-Type, Authorization, Last-Event-ID, Range"
+	corsListedExposeHeaders = "Content-Disposition, Content-Range, X-ARTEX-HAR-Exported, X-ARTEX-HAR-Matched, X-ARTEX-HAR-Truncated, X-ARTEX-HAR-Truncated-Reason"
+	// How long a browser may reuse a preflight answer, in seconds.
+	corsListedMaxAge = "600"
+)
+
 // cors answers browser preflight only for the console's own origin, plus the
 // loopback console that `next dev` serves on another port. The API previously
 // sent Access-Control-Allow-Origin: * on every response; with no
@@ -6361,18 +6387,37 @@ func (s *Server) gc(w http.ResponseWriter, r *http.Request) {
 // cross-origin session, but it was still the wrong default for an authenticated
 // API. The loopback exception only reflects a loopback Origin against a
 // loopback target, so a remote page cannot read the API through it.
-func cors(next http.Handler) http.Handler {
+// Origins in ARTEX_CORS_ORIGINS are the third case: a console served from another
+// host (corsFor).
+func cors(next http.Handler) http.Handler { return corsFor(nil, next) }
+
+// corsFor is cors with the origins of ARTEX_CORS_ORIGINS: listed reports
+// whether the request comes from one of them (Server.originListed). The session
+// is a bearer token the page sends itself, never a cookie, so no response
+// carries Access-Control-Allow-Credentials.
+func corsFor(listed func(*http.Request) bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		allowed := origin != "" && (originMatchesRequest(r) || loopbackOrigin(r))
+		isListed := origin != "" && listed != nil && listed(r)
+		allowed := isListed || origin != "" && (originMatchesRequest(r) || loopbackOrigin(r))
 		if origin != "" {
 			w.Header().Add("Vary", "Origin")
 		}
 		if allowed {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID")
+			h := w.Header()
+			h.Set("Access-Control-Allow-Origin", origin)
+			if isListed {
+				h.Set("Access-Control-Allow-Methods", corsListedAllowMethods)
+				h.Set("Access-Control-Allow-Headers", corsListedAllowHeaders)
+				h.Set("Access-Control-Expose-Headers", corsListedExposeHeaders)
+			} else {
+				h.Set("Access-Control-Allow-Methods", corsAllowMethods)
+				h.Set("Access-Control-Allow-Headers", corsAllowHeaders)
+			}
 			if r.Method == http.MethodOptions {
+				if isListed {
+					h.Set("Access-Control-Max-Age", corsListedMaxAge)
+				}
 				w.WriteHeader(204)
 				return
 			}

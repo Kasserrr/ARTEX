@@ -3218,5 +3218,22 @@
   "System resources are unavailable: {error}": "无法获取系统资源：{error}",
   "Connection lost": "连接已断开",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "主机的 CPU、内存、磁盘和负载数据仅在服务端运行于 Linux 时可用，下方显示进程统计信息。",
-  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "系统资源：CPU {cpu}，内存 {memory}，磁盘 {disk}"
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}": "系统资源：CPU {cpu}，内存 {memory}，磁盘 {disk}",
+  "Network": "网络",
+  "Network · container": "网络 · 容器",
+  "Download speed": "下行",
+  "Upload speed": "上行",
+  "Total ↓ {down} · ↑ {up}": "累计 ↓ {down} · ↑ {up}",
+  "{count} interfaces": "{count} 个网卡",
+  "TCP: {established} established": "TCP：已建立 {established}",
+  "TCP: {established} established · {outbound}/s out · {inbound}/s in": "TCP：已建立 {established} · 出站 {outbound}/s · 入站 {inbound}/s",
+  "Disk I/O": "磁盘 I/O",
+  "Read speed": "读取",
+  "Write speed": "写入",
+  "Total read {read} · written {written}": "累计读取 {read} · 写入 {written}",
+  "{count} devices": "{count} 块磁盘",
+  "System resources: CPU {cpu}, memory {memory}, disk {disk}, network down {down}, up {up}": "系统资源：CPU {cpu}，内存 {memory}，磁盘 {disk}，网络下行 {down}，上行 {up}",
+  "Traffic on the machine's network cards. Bridges, container and tunnel interfaces are left out so nothing is counted twice.": "本机物理网卡的流量。网桥、容器和隧道接口不计入，避免重复统计。",
+  "Traffic of this container's own network interfaces, not of the whole host.": "仅为本容器自身网络接口的流量，不代表整台宿主机。",
+  "Whole disks of the machine. Partitions and stacked volumes are left out so nothing is counted twice.": "本机整块磁盘的读写。分区和叠加卷（LVM、RAID 等）不计入，避免重复统计。"
 }

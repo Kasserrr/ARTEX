@@ -26,7 +26,8 @@ const (
 
 var processStart = time.Now()
 
-// systemResourcesResponse is one frame of GET /api/system/resources/ws. Sections
+// systemResourcesResponse is one frame of GET /api/system/resources/ws: CPU,
+// memory, disk, load, network and disk I/O (system_resources_io.go). Sections
 // that could not be read are null; the shape never changes.
 type systemResourcesResponse struct {
 	SampledAt         string             `json:"sampled_at"`
@@ -37,6 +38,8 @@ type systemResourcesResponse struct {
 	Load              *resourceLoad      `json:"load"`
 	Memory            *resourceMemory    `json:"memory"`
 	Disks             []resourceDisk     `json:"disks"`
+	Network           *resourceNetwork   `json:"network"`
+	DiskIO            *resourceDiskIO    `json:"disk_io"`
 	Container         *resourceContainer `json:"container"`
 	Process           resourceProcess    `json:"process"`
 	HostUptimeSeconds *int64             `json:"host_uptime_seconds"`
@@ -310,6 +313,9 @@ type hostSample struct {
 	cgroup    *cgroupSample
 	runtime   string
 	rss       *uint64
+	net       *netSample     // nil: no interface to count
+	diskIO    []diskIODevice // nil: no whole disk
+	tcp       *tcpSample
 }
 
 func readRooted(root, name string) ([]byte, bool) {
@@ -480,6 +486,7 @@ func readLinuxSample(root string, getenv func(string) string) hostSample {
 			}
 		}
 	}
+	h.net, h.diskIO, h.tcp = readNet(root), readDiskIO(root), readTCP(root)
 	h.cgroup = readCgroup(root)
 	procCgroup, _ := readRooted(root, "proc/self/cgroup")
 	h.runtime = containerRuntime(root, procCgroup, getenv)
@@ -500,6 +507,8 @@ type resourcePoint struct {
 	cgCPUOK   bool
 	procCPU   time.Duration
 	procCPUOK bool
+	net, disk map[string]ioCounter // nil: the sample had no such section
+	tcp       *tcpSample
 }
 
 // resourceSampler keeps the latest snapshot. Its zero value is ready to use.
@@ -662,6 +671,10 @@ func (rs *resourceSampler) sample() *systemResourcesResponse {
 		out.Disks = append(out.Disks, resourceDisk{ID: d.id, Path: abs, TotalBytes: st.total, UsedBytes: st.used,
 			FreeBytes: st.avail, Percent: round1(clampPercent(pct))})
 	}
+
+	out.Network, cur.net = networkSection(h, prev, wall)
+	out.DiskIO, cur.disk = diskIOSection(h.diskIO, prev, wall)
+	cur.tcp = h.tcp
 
 	out.Process = resourceProcess{
 		PID:           os.Getpid(),

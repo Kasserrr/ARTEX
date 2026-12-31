@@ -1,6 +1,7 @@
 import {
   formatLoad,
   formatPercent,
+  formatRate,
   formatUptime,
   maxDiskPercent,
   resourceLevel,
@@ -114,6 +115,41 @@ test("percentages keep one decimal and missing values render as a dash", () => {
   assert.equal(formatPercent(100), "100.0%");
   assert.equal(formatPercent(42.6, 0), "43%");
   for (const value of [null, undefined, Number.NaN]) assert.equal(formatPercent(value), "—");
+});
+
+test("rates are bytes per second, and a missing rate renders as a dash", () => {
+  assert.equal(formatRate(0), "0 B/s");
+  assert.equal(formatRate(1536), "1.5 KB/s");
+  assert.equal(formatRate(1_048_576), "1.0 MB/s");
+  for (const value of [null, undefined, Number.NaN]) assert.equal(formatRate(value), "—");
+});
+
+test("throughput never raises the level", () => {
+  const gigabyte = 1024 ** 3;
+  const busy = {
+    network: {
+      scope: "host",
+      rx_bytes_per_sec: gigabyte,
+      tx_bytes_per_sec: gigabyte,
+      rx_bytes: 1,
+      tx_bytes: 1,
+      interface_count: 0,
+      active_count: 0,
+      interfaces: [],
+      tcp: null,
+    },
+    disk_io: {
+      read_bytes_per_sec: gigabyte,
+      write_bytes_per_sec: gigabyte,
+      read_bytes: 1,
+      write_bytes: 1,
+      device_count: 0,
+      devices: [],
+    },
+  };
+  assert.equal(worstResourceLevel(resources(busy)), "normal");
+  // Null sections (not on Linux) and absent ones (an older server) are the same to the level.
+  assert.equal(worstResourceLevel(resources({ network: null, disk_io: null })), "normal");
 });
 
 test("uptime switches units at a minute, an hour and a day", () => {

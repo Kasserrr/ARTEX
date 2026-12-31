@@ -323,10 +323,17 @@ func TestReadLinuxSample(t *testing.T) {
 		"sys/fs/cgroup/memory.max":         "max\n",
 		"sys/fs/cgroup/memory.current":     "1048576\n",
 		".dockerenv":                       "",
+		"proc/net/dev":                     netDevHeader + "  eth0: 1000 1 0 0 0 0 0 0 2000 2 0 0 0 0 0 0\n",
+		"proc/diskstats":                   " 253 0 vda 1 0 8 0 1 0 16 0 0 0 0\n",
+		"proc/net/snmp":                    netSnmpFixture,
+		"sys/block/vda/device/uevent":      "",
 	})
 	h := readLinuxSample(root, func(string) string { return "" })
 	if !h.supported || !h.cpuOK || h.cpu.total != 16257436 || h.mem == nil || h.load == nil || h.uptime == nil || h.cgroup == nil {
 		t.Fatalf("sample: %+v", h)
+	}
+	if h.net == nil || len(h.net.ifaces) != 1 || h.net.tier != netTierNamespace || len(h.diskIO) != 1 || h.tcp == nil {
+		t.Fatalf("net=%+v diskIO=%+v tcp=%+v", h.net, h.diskIO, h.tcp)
 	}
 	if h.runtime != "docker" || *h.uptime != 351735 || h.rss == nil || *h.rss != 12800*uint64(os.Getpagesize()) {
 		t.Fatalf("runtime=%q uptime=%v rss=%v", h.runtime, h.uptime, h.rss)
@@ -336,7 +343,8 @@ func TestReadLinuxSample(t *testing.T) {
 	}
 	// Every source missing or unreadable (a masked /proc): no panic, empty sections.
 	h = readLinuxSample(t.TempDir(), func(string) string { return "" })
-	if !h.supported || h.cpuOK || h.mem != nil || h.load != nil || h.uptime != nil || h.cgroup != nil || h.rss != nil || h.runtime != "" {
+	if !h.supported || h.cpuOK || h.mem != nil || h.load != nil || h.uptime != nil || h.cgroup != nil || h.rss != nil || h.runtime != "" ||
+		h.net != nil || h.diskIO != nil || h.tcp != nil {
 		t.Fatalf("empty root: %+v", h)
 	}
 }
@@ -517,11 +525,11 @@ func TestSystemResourcesJSONShape(t *testing.T) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	want := []string{"age_seconds", "container", "cpu", "disks", "host_uptime_seconds", "interval_seconds", "load", "memory", "platform", "process", "sampled_at"}
+	want := []string{"age_seconds", "container", "cpu", "disk_io", "disks", "host_uptime_seconds", "interval_seconds", "load", "memory", "network", "platform", "process", "sampled_at"}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %v, want %v", keys, want)
 	}
-	for _, k := range []string{"cpu", "load", "memory", "container", "host_uptime_seconds"} {
+	for _, k := range []string{"cpu", "load", "memory", "network", "disk_io", "container", "host_uptime_seconds"} {
 		if string(raw[k]) != "null" {
 			t.Errorf("%s = %s, want null on an unsupported platform", k, raw[k])
 		}
