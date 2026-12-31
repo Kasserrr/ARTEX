@@ -143,6 +143,10 @@ type Server struct {
 
 	readyPG readyCache
 
+	// resources samples CPU, memory, disk and load for GET /api/system/resources
+	// (system_resources.go). The first request starts its background loop.
+	resources resourceSampler
+
 	llmReloadMu sync.Mutex // serializes configuration reads through global publication
 
 	cfgMu     sync.Mutex
@@ -306,6 +310,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 			s.pauseTaskForTargetHealth(ev)
 		})
 	}
+	s.resources.dataDir = m.dir
 	s.llmHealth, s.llmHealthSync = newLLMHealthRegistry(ctx, m.pg)
 	rawMaxInFlight := os.Getenv("ARTEX_LLM_MAX_IN_FLIGHT_PER_PROFILE")
 	maxInFlight, ok := parseProfileMaxInFlight(rawMaxInFlight)
@@ -1283,6 +1288,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/health", perm.Public, s.health)
 	s.handle(mux, "GET /api/ready", perm.Public, s.ready)
 	s.handle(mux, "GET /api/stats", perm.Authenticated, s.stats)
+	s.handle(mux, "GET /api/system/resources", perm.Authenticated, s.systemResources)
 	s.handle(mux, "GET /api/logs", perm.Authenticated, s.getLogs)
 	s.handle(mux, "GET /api/logs/history", perm.Authenticated, s.getLogsHistory)
 	s.handle(mux, "GET /api/logs/stream", perm.Authenticated, s.streamLogs)

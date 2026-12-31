@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **System resource monitor on the dashboard.** `GET /api/system/resources` reports host CPU, memory, disk and load, the server container's cgroup v1/v2 limits and usage, and Go process statistics (on Linux; process statistics only elsewhere). The Web UI shows them in a new dashboard card with a 5 s refresh and in a compact status pill in the dashboard header.
+
 ## [0.7.3] - 2026-12-30
 
 ### Added

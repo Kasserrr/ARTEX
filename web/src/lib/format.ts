@@ -3,9 +3,9 @@
 
 import { intlLocale } from "@/i18n";
 
-const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
-/** Human file size: 512 B, 1.5 KB, 3.2 MB, 2.0 GB. Missing or non-positive sizes render as `empty` (default "0 B"). */
+/** Human file size: 512 B, 1.5 KB, 3.2 MB, 2.0 GB, 1.8 TB. Missing or non-positive sizes render as `empty` (default "0 B"). */
 export function formatBytes(bytes: number | null | undefined, { empty = "0 B" }: { empty?: string } = {}): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes <= 0) return empty;
   let value = bytes;

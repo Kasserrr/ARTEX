@@ -29,6 +29,7 @@ import type { Activity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActiveCompany } from "@/stores/company/company-store";
 
+import { SystemResourcesCard, SystemResourcesIndicator } from "./_components/system-resources-card";
 import { dashboardPageReducer, initialDashboardPageState } from "./_state/dashboard-page.reducer";
 import { dailyTokensNew, dailyTokensOld, firstTokenDay } from "./_state/token-chart";
 
@@ -123,6 +124,8 @@ export default function DashboardPage() {
   const { findings, stats, settings, pending, activity, convTokens } = live;
   const { traffic, assetCounts, tools, llmProfiles, usageStats } = system;
   const { version: tokenVersion, tab: tokenTab, days: tokenDays } = tokenView;
+  // Shared by the header indicator and the card so pausing one stops both.
+  const [resourcesPaused, setResourcesPaused] = React.useState(false);
 
   // The task list is the most expensive dashboard source. Poll it independently
   // so a large history cannot hold back every other dashboard panel.
@@ -441,11 +444,12 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-1 flex-col gap-4 pb-6">
       {/* ── Header ── */}
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">{t("Overview")}</h1>
           <p className="text-xs text-muted-foreground">{t("System-wide status · live refresh")}</p>
         </div>
+        <SystemResourcesIndicator paused={resourcesPaused} />
       </div>
 
       {/* ── Row 1: 5 stat cards ── */}
@@ -1190,6 +1194,9 @@ export default function DashboardPage() {
           )}
         </Card>
       </div>
+
+      {/* ── Row 6: System resources ── */}
+      <SystemResourcesCard paused={resourcesPaused} onPausedChange={setResourcesPaused} />
     </div>
   );
 }

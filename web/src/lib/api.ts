@@ -109,6 +109,7 @@ import type {
   SSProject,
   SSTask,
   Stats,
+  SystemResources,
   TamperDryRunRequest,
   TamperDryRunResult,
   TamperHook,
@@ -648,6 +649,8 @@ export const api = {
   setActive: (id: string) => post<{ active: string }>("/active", { id }),
   // ---- stats ----
   stats: (task?: string) => get<Stats>(`/stats${tq(task)}`),
+  // CPU, memory, disk and load of the machine, container limits and the Go process (sampled server-side every 5 s).
+  systemResources: (signal?: AbortSignal) => http<SystemResources>("/system/resources", { signal }),
   // Asset test coverage (rough estimate, for reference): share of in-scope assets touched by facts + total/tested per type.
   taskCoverage: (id: string) =>
     get<{
