@@ -133,7 +133,7 @@ func (r *Router) Route(ctx context.Context, kind string, acc Access, u Update) (
 		return DecisionStale, ""
 	}
 	if !contains(acc.Chats, u.ChatID) {
-		return r.refuse(u.ChatID, "This chat is not allowed to use this ARTEX bot. If it is yours, add chat ID "+u.ChatID+" to the allowlist in ARTEX (System → Chat bot).")
+		return r.refuse(u.ChatID, "chat ID "+u.ChatID)
 	}
 	if u.ChatType != ChatTypePrivate && (u.UserID == "" || !contains(acc.Users, u.UserID)) {
 		// The chat is allowed but it is shared: serve only listed senders.
@@ -141,7 +141,7 @@ func (r *Router) Route(ctx context.Context, kind string, acc Access, u Update) (
 		if u.UserID == "" {
 			return DecisionIgnored, ""
 		}
-		return r.refuse(u.ChatID+"/"+u.UserID, "You are not allowed to use this ARTEX bot in this group. If you should be, add user ID "+u.UserID+" to the allowed users in ARTEX (System → Chat bot).")
+		return r.refuse(u.ChatID+"/"+u.UserID, "user ID "+u.UserID)
 	}
 
 	name, args, forOther := parseCommand(u.Text, r.BotUserName)
@@ -155,7 +155,10 @@ func (r *Router) Route(ctx context.Context, kind string, acc Access, u Update) (
 		}
 		return DecisionHandled, r.Text(ctx, req)
 	}
-	if name == "help" || name == "start" {
+	if name == "start" {
+		return DecisionHandled, "chat ID " + u.ChatID
+	}
+	if name == "help" {
 		return DecisionHandled, r.help()
 	}
 	for _, c := range r.Commands {
@@ -176,10 +179,10 @@ func (r *Router) RouteCallback(ctx context.Context, kind string, acc Access, u U
 		return DecisionIgnored, CallbackReply{}
 	}
 	if !contains(acc.Chats, u.ChatID) {
-		return DecisionRefused, CallbackReply{Toast: "This chat is not allowed to use this ARTEX bot."}
+		return DecisionRefused, CallbackReply{Toast: "chat ID " + u.ChatID}
 	}
 	if u.ChatType != ChatTypePrivate && (u.UserID == "" || !contains(acc.Users, u.UserID)) {
-		return DecisionRefused, CallbackReply{Toast: "You are not allowed to use this ARTEX bot in this group. Your user ID is " + u.UserID + "."}
+		return DecisionRefused, CallbackReply{Toast: "user ID " + u.UserID}
 	}
 	if r.Callback == nil {
 		return DecisionIgnored, CallbackReply{Toast: "This button no longer works."}
