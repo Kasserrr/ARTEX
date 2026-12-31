@@ -143,8 +143,9 @@ type Server struct {
 
 	readyPG readyCache
 
-	// resources samples CPU, memory, disk and load for GET /api/system/resources
-	// (system_resources.go). The first request starts its background loop.
+	// resources samples CPU, memory, disk and load for the WebSocket
+	// GET /api/system/resources/ws (system_resources_ws.go). The first
+	// connection starts its background loop.
 	resources resourceSampler
 
 	llmReloadMu sync.Mutex // serializes configuration reads through global publication
@@ -1288,7 +1289,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/health", perm.Public, s.health)
 	s.handle(mux, "GET /api/ready", perm.Public, s.ready)
 	s.handle(mux, "GET /api/stats", perm.Authenticated, s.stats)
-	s.handle(mux, "GET /api/system/resources", perm.Authenticated, s.systemResources)
+	s.handle(mux, "GET /api/system/resources/ws", perm.Authenticated, s.systemResourcesWS)
 	s.handle(mux, "GET /api/logs", perm.Authenticated, s.getLogs)
 	s.handle(mux, "GET /api/logs/history", perm.Authenticated, s.getLogsHistory)
 	s.handle(mux, "GET /api/logs/stream", perm.Authenticated, s.streamLogs)

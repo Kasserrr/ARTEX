@@ -1,20 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
 
 import { api } from "@/lib/api";
-import { queryKeys } from "@/lib/query/keys";
 
-import { resourcePollDelay } from "../_state/system-resources";
+import { INITIAL_RESOURCE_STREAM_STATE, ResourceStream, type ResourceStreamState } from "../_state/resource-stream";
+
+const stream = new ResourceStream(api.openSystemResources);
+
+const getServerState = () => INITIAL_RESOURCE_STREAM_STATE;
 
 /**
- * Polls GET /api/system/resources. Every caller shares one request and one cache
- * entry, so the header indicator and the card never fetch twice. React Query
- * stops the interval while the tab is hidden; `paused` stops it altogether.
+ * Live snapshots from the WebSocket /api/system/resources/ws. Every caller shares
+ * one connection, so the header indicator and the card never open two. It closes
+ * while `paused` and when the last caller unmounts.
  */
-export function useSystemResources({ paused }: { paused: boolean }) {
-  return useQuery({
-    queryKey: queryKeys.systemResources(),
-    queryFn: ({ signal }) => api.systemResources(signal),
-    refetchInterval: (query) => resourcePollDelay(query.state.data, { paused, failed: query.state.status === "error" }),
-    refetchOnWindowFocus: !paused,
-  });
+export function useSystemResources({ paused }: { paused: boolean }): ResourceStreamState & { refresh: () => void } {
+  const state = React.useSyncExternalStore(stream.subscribe, stream.getState, getServerState);
+  React.useEffect(() => (paused ? undefined : stream.acquire()), [paused]);
+  return { ...state, refresh: stream.refresh };
 }

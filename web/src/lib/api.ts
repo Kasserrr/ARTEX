@@ -23,6 +23,8 @@ import {
 } from "@/lib/finding-poc";
 import { MOCK } from "@/lib/mock/enabled";
 import { mockHandle } from "@/lib/mock/handler";
+import { openMockResourceSocket } from "@/lib/mock/resource-socket";
+import { openResourceSocket } from "@/lib/resource-socket";
 import { SSEStream } from "@/lib/sse";
 import type {
   ActiveFindingRetest,
@@ -109,7 +111,6 @@ import type {
   SSProject,
   SSTask,
   Stats,
-  SystemResources,
   TamperDryRunRequest,
   TamperDryRunResult,
   TamperHook,
@@ -649,8 +650,8 @@ export const api = {
   setActive: (id: string) => post<{ active: string }>("/active", { id }),
   // ---- stats ----
   stats: (task?: string) => get<Stats>(`/stats${tq(task)}`),
-  // CPU, memory, disk and load of the machine, container limits and the Go process (sampled server-side every 5 s).
-  systemResources: (signal?: AbortSignal) => http<SystemResources>("/system/resources", { signal }),
+  // CPU, memory, disk and load of the machine, container limits and the Go process: a WebSocket with a frame every 5 s.
+  openSystemResources: MOCK ? openMockResourceSocket : openResourceSocket,
   // Asset test coverage (rough estimate, for reference): share of in-scope assets touched by facts + total/tested per type.
   taskCoverage: (id: string) =>
     get<{

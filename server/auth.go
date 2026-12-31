@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/gorilla/websocket"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Autumn-27/artex/config"
@@ -765,7 +766,8 @@ func (s *Server) approver(r *http.Request) string {
 	return p.Username
 }
 
-// extractToken reads the JWT from Authorization: Bearer only. URLs must never
+// extractToken reads the JWT from Authorization: Bearer or, on a WebSocket
+// upgrade, from the offered subprotocols (websocketBearerToken). URLs must never
 // carry reusable session credentials, including for SSE. A cookie is never a
 // session either: the browser attaches cookies to requests a foreign page makes,
 // while a bearer token is put there by the caller. The console sends the bearer
@@ -780,13 +782,33 @@ func parseBearerToken(header string) string {
 }
 
 func extractToken(r *http.Request) string {
-	return parseBearerToken(r.Header.Get("Authorization"))
+	if tok := parseBearerToken(r.Header.Get("Authorization")); tok != "" {
+		return tok
+	}
+	return websocketBearerToken(r)
 }
 
-// originMatchesRequest checks strictly whether the Origin header matches the
-// request's scheme and host:port, without trusting Sec-Fetch-Site. Used by
-// cors() before echoing Access-Control-Allow-Origin so a non-browser caller or
-// proxy cannot trigger reflection of an arbitrary Origin via Sec-Fetch-Site.
+// wsBearerPrefix marks the Sec-WebSocket-Protocol entry that carries the
+// session token of a WebSocket upgrade.
+const wsBearerPrefix = "artex.bearer."
+
+// websocketBearerToken reads the token of a WebSocket upgrade. A browser cannot
+// set Authorization on one; the offered subprotocols are the only header a page
+// controls. The caller still puts the token there itself, as with Authorization:
+// a foreign page does not know it. The entry is never echoed as the selected
+// subprotocol. Any other request gets "".
+func websocketBearerToken(r *http.Request) string {
+	if !websocket.IsWebSocketUpgrade(r) {
+		return ""
+	}
+	for _, p := range websocket.Subprotocols(r) {
+		if tok, ok := strings.CutPrefix(p, wsBearerPrefix); ok {
+			return tok
+		}
+	}
+	return ""
+}
+
 func parseOriginHeader(raw string) (*url.URL, bool) {
 	o, err := url.Parse(raw)
 	if err != nil || o.Scheme == "" || o.Hostname() == "" {
@@ -798,7 +820,21 @@ func parseOriginHeader(raw string) (*url.URL, bool) {
 	return o, true
 }
 
+// originMatchesRequest checks strictly whether the Origin header matches the
+// request's scheme and host:port, without trusting Sec-Fetch-Site. Used by
+// cors() before echoing Access-Control-Allow-Origin so a non-browser caller or
+// proxy cannot trigger reflection of an arbitrary Origin via Sec-Fetch-Site.
 func originMatchesRequest(r *http.Request) bool {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return originMatchesScheme(r, scheme)
+}
+
+// originMatchesScheme is originMatchesRequest for a request known to have
+// reached the console over scheme.
+func originMatchesScheme(r *http.Request, scheme string) bool {
 	o, ok := parseOriginHeader(r.Header.Get("Origin"))
 	if !ok {
 		return false
@@ -807,11 +843,21 @@ func originMatchesRequest(r *http.Request) bool {
 	if target.Hostname() == "" {
 		return false
 	}
+	return strings.EqualFold(o.Scheme, scheme) && hostWithPort(o.Host, scheme) == hostWithPort(r.Host, scheme)
+}
+
+// websocketOriginOK is the CheckOrigin of the console's WebSockets: the same
+// strict rule as the shared browser's CDP proxy (no Origin, as sent by a client
+// that is not a browser, or exactly one that is this console's own). WebSockets
+// are not covered by CORS, so this is the only origin check they get. Unlike
+// there, a trusted proxy may terminate TLS, so the scheme comes from isHTTPS.
+func (s *Server) websocketOriginOK(r *http.Request) bool {
 	scheme := "http"
-	if r.TLS != nil {
+	if s.isHTTPS(r) {
 		scheme = "https"
 	}
-	return strings.EqualFold(o.Scheme, scheme) && hostWithPort(o.Host, scheme) == hostWithPort(r.Host, scheme)
+	origins := r.Header.Values("Origin")
+	return len(origins) == 0 || len(origins) == 1 && originMatchesScheme(r, scheme)
 }
 
 // hostWithPort returns host in lower case with its port, the scheme's default

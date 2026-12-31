@@ -3216,6 +3216,7 @@
   "Heap {size}": "Heap {size}",
   "RSS {size}": "RSS {size}",
   "System resources are unavailable: {error}": "Sumber daya sistem tidak tersedia: {error}",
+  "Connection lost": "Koneksi terputus",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "CPU, memori, disk, dan beban host hanya tersedia saat server berjalan di Linux. Statistik proses ditampilkan di bawah.",
   "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Sumber daya sistem: CPU {cpu}, memori {memory}, disk {disk}"
 }

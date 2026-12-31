@@ -1573,13 +1573,13 @@ export interface Stats {
   active_task?: Partial<Task>;
 }
 
-// ---- System resources (GET /api/system/resources; server/system_resources.go) ----
+// ---- System resources (frames of the WebSocket /api/system/resources/ws; server/system_resources.go) ----
 // Sections the server could not read are null: every host section off Linux,
 // `container` outside a control group. Percentages are 0–100 with one decimal.
 export interface SystemResources {
   /** RFC 3339 UTC time of the sample. */
   sampled_at: string;
-  /** Age of the sample when the server answered; above 15 the sampler is stuck. */
+  /** Age of the sample when the server sent it; above 15 the sampler is stuck. */
   age_seconds: number;
   /** How often the server samples (5). */
   interval_seconds: number;

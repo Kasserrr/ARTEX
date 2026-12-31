@@ -6,12 +6,6 @@ export type ResourceLevel = "normal" | "warning" | "critical";
 export const RESOURCE_WARNING_PERCENT = 75;
 export const RESOURCE_CRITICAL_PERCENT = 90;
 
-/** The server samples every 5 s; polling faster only returns the same snapshot. */
-export const RESOURCE_POLL_MS = 5000;
-/** The first answer after a server start has no CPU percentage yet; the next sample is 1 s later. */
-export const RESOURCE_PRIME_POLL_MS = 1500;
-/** After a failed read (an older server, a restart) retry slowly instead of every 5 s. */
-export const RESOURCE_ERROR_POLL_MS = 30_000;
 /** A snapshot older than three sampling intervals means the server-side sampler is stuck. */
 export const RESOURCE_STALE_SECONDS = 15;
 
@@ -51,17 +45,6 @@ export function worstResourceLevel(resources: SystemResources | undefined): Reso
     if (level && (worst === null || RANK[level] > RANK[worst])) worst = level;
   }
   return worst;
-}
-
-/** Delay until the next automatic refresh, or false to stop refreshing. */
-export function resourcePollDelay(
-  resources: SystemResources | undefined,
-  { paused, failed }: { paused: boolean; failed: boolean },
-): number | false {
-  if (paused) return false;
-  if (failed) return RESOURCE_ERROR_POLL_MS;
-  if (resources?.cpu && resources.cpu.percent === null) return RESOURCE_PRIME_POLL_MS;
-  return RESOURCE_POLL_MS;
 }
 
 /** "12.3%", or "—" when the value is missing. */

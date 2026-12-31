@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,7 +26,7 @@ const (
 
 var processStart = time.Now()
 
-// systemResourcesResponse is the body of GET /api/system/resources. Sections
+// systemResourcesResponse is one frame of GET /api/system/resources/ws. Sections
 // that could not be read are null; the shape never changes.
 type systemResourcesResponse struct {
 	SampledAt         string             `json:"sampled_at"`
@@ -508,11 +507,13 @@ type resourceSampler struct {
 	dataDir string // the ARTEX data directory; "" leaves the "data" disk out
 	rootDir string // "" uses the platform's root (rootPath)
 
-	// Test seams; nil uses the platform implementation.
-	collect func() hostSample
-	disk    func(path string) (diskStat, bool)
-	procCPU func() (time.Duration, bool)
-	now     func() time.Time
+	// Test seams; the zero value uses the platform implementation and
+	// resourceSampleInterval.
+	pushEvery time.Duration
+	collect   func() hostSample
+	disk      func(path string) (diskStat, bool)
+	procCPU   func() (time.Duration, bool)
+	now       func() time.Time
 
 	once sync.Once
 	mu   sync.Mutex // one sample at a time; guards prev
@@ -710,14 +711,3 @@ func clampPercent(p float64) float64 {
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
 func ptr[T any](v T) *T { return &v }
-
-// ---- handler ----
-
-// GET /api/system/resources — CPU, memory, disk and load of the machine, the
-// limits of the container the server runs in, and the Go process itself. It
-// answers from the sampler's cached snapshot, so a request reads no files and
-// never sleeps. requireAuth answers 401 without a valid session.
-func (s *Server) systemResources(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, s.resources.current(s.ctx))
-}

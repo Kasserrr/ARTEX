@@ -3,11 +3,7 @@ import {
   formatPercent,
   formatUptime,
   maxDiskPercent,
-  RESOURCE_ERROR_POLL_MS,
-  RESOURCE_POLL_MS,
-  RESOURCE_PRIME_POLL_MS,
   resourceLevel,
-  resourcePollDelay,
   worstResourceLevel,
 } from "./system-resources.ts";
 import assert from "node:assert/strict";
@@ -110,18 +106,6 @@ test("the fullest disk is reported, and no disks means no value", () => {
     ),
     61.5,
   );
-});
-
-test("polling pauses, backs off after a failure and hurries the first CPU percentage", () => {
-  const running = { paused: false, failed: false };
-  assert.equal(resourcePollDelay(resources(), running), RESOURCE_POLL_MS);
-  assert.equal(resourcePollDelay(undefined, running), RESOURCE_POLL_MS);
-  assert.equal(resourcePollDelay(resources({ cpu: { percent: null, cores: 8 } }), running), RESOURCE_PRIME_POLL_MS);
-  // No CPU section at all (not Linux) never gets a percentage: keep the normal pace.
-  assert.equal(resourcePollDelay(resources({ cpu: null }), running), RESOURCE_POLL_MS);
-  assert.equal(resourcePollDelay(resources(), { paused: false, failed: true }), RESOURCE_ERROR_POLL_MS);
-  assert.equal(resourcePollDelay(resources(), { paused: true, failed: false }), false);
-  assert.equal(resourcePollDelay(resources(), { paused: true, failed: true }), false);
 });
 
 test("percentages keep one decimal and missing values render as a dash", () => {

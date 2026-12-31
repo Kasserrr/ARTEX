@@ -3216,6 +3216,7 @@
   "Heap {size}": "堆積 {size}",
   "RSS {size}": "RSS {size}",
   "System resources are unavailable: {error}": "無法取得系統資源：{error}",
+  "Connection lost": "連線已中斷",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "主機的 CPU、記憶體、磁碟與負載資料僅在伺服器於 Linux 上執行時可用，下方顯示處理程序統計資訊。",
   "System resources: CPU {cpu}, memory {memory}, disk {disk}": "系統資源：CPU {cpu}，記憶體 {memory}，磁碟 {disk}"
 }

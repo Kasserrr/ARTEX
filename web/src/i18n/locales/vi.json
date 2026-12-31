@@ -3216,6 +3216,7 @@
   "Heap {size}": "Heap {size}",
   "RSS {size}": "RSS {size}",
   "System resources are unavailable: {error}": "Không lấy được tài nguyên hệ thống: {error}",
+  "Connection lost": "Mất kết nối",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "CPU, bộ nhớ, ổ đĩa và tải của host chỉ khả dụng khi máy chủ chạy trên Linux. Thống kê tiến trình được hiển thị bên dưới.",
   "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Tài nguyên hệ thống: CPU {cpu}, bộ nhớ {memory}, ổ đĩa {disk}"
 }

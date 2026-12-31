@@ -3216,6 +3216,7 @@
   "Heap {size}": "堆 {size}",
   "RSS {size}": "RSS {size}",
   "System resources are unavailable: {error}": "无法获取系统资源：{error}",
+  "Connection lost": "连接已断开",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "主机的 CPU、内存、磁盘和负载数据仅在服务端运行于 Linux 时可用，下方显示进程统计信息。",
   "System resources: CPU {cpu}, memory {memory}, disk {disk}": "系统资源：CPU {cpu}，内存 {memory}，磁盘 {disk}"
 }

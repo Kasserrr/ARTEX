@@ -3216,6 +3216,7 @@
   "Heap {size}": "Tas {size}",
   "RSS {size}": "RSS {size}",
   "System resources are unavailable: {error}": "Ressources système indisponibles : {error}",
+  "Connection lost": "Connexion perdue",
   "Host CPU, memory, disk and load are only available when the server runs on Linux. Process statistics are shown below.": "Le CPU, la mémoire, le disque et la charge de l'hôte ne sont disponibles que lorsque le serveur s'exécute sous Linux. Les statistiques du processus sont affichées ci-dessous.",
   "System resources: CPU {cpu}, memory {memory}, disk {disk}": "Ressources système : CPU {cpu}, mémoire {memory}, disque {disk}"
 }

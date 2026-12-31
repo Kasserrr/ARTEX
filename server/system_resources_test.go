@@ -3,17 +3,12 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/Autumn-27/artex/server/perm"
 )
 
 const procStatFixture = `cpu  4705 150 1120 16250856 520 30 45 10 200 0
@@ -504,7 +499,7 @@ func TestResourceSamplerDisks(t *testing.T) {
 	}
 }
 
-// The response always has the same keys; sections that could not be read are null.
+// A frame always has the same keys; sections that could not be read are null.
 func TestSystemResourcesJSONShape(t *testing.T) {
 	t.Parallel()
 	f := &fakeResources{now: time.Unix(1_800_000_000, 0), samples: []hostSample{{}}, disks: map[string]diskStat{}}
@@ -582,97 +577,5 @@ func TestResourceSamplerConcurrent(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("sampler did not stop with its context")
-	}
-}
-
-// The route is registered as authenticated and served through the production
-// chain: 401 without a session or with a bad token, 200 with a session.
-func TestSystemResourcesRequiresSession(t *testing.T) {
-	s := &Server{jwtKey: []byte("0123456789abcdef0123456789abcdef")}
-	if got := s.apiRoutes().perms["GET /api/system/resources"]; got != perm.Authenticated {
-		t.Fatalf("permission = %v, want authenticated", got)
-	}
-	tok, err := signJWT(s.jwtKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	other, err := signJWT([]byte("ffffffffffffffffffffffffffffffff"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := s.Handler()
-	for _, tc := range []struct {
-		name, method, authorization string
-		want                        int
-	}{
-		{"no token", "GET", "", 401},
-		{"malformed token", "GET", "Bearer not-a-jwt", 401},
-		{"token signed with another key", "GET", "Bearer " + other, 401},
-		{"valid session", "GET", "Bearer " + tok, 200},
-		{"wrong method", "POST", "Bearer " + tok, 405},
-	} {
-		r := httptest.NewRequest(tc.method, "/api/system/resources", nil)
-		if tc.authorization != "" {
-			r.Header.Set("Authorization", tc.authorization)
-		}
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != tc.want {
-			t.Errorf("%s: status %d, want %d", tc.name, w.Code, tc.want)
-		}
-		if tc.want == 401 && strings.Contains(w.Body.String(), "sampled_at") {
-			t.Errorf("%s: a rejected request got resource data: %s", tc.name, w.Body.String())
-		}
-	}
-}
-
-// The authenticated answer is JSON with the documented keys, is not cacheable,
-// and carries live process numbers on every OS.
-func TestSystemResourcesHTTPResponse(t *testing.T) {
-	s := &Server{jwtKey: []byte("0123456789abcdef0123456789abcdef")}
-	tok, err := signJWT(s.jwtKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := httptest.NewRequest("GET", "/api/system/resources", nil)
-	r.Header.Set("Authorization", "Bearer "+tok)
-	w := httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, r)
-	if w.Code != 200 {
-		t.Fatalf("status %d: %s", w.Code, w.Body.String())
-	}
-	if got := w.Header().Get("Cache-Control"); got != "no-store" {
-		t.Errorf("Cache-Control = %q, want no-store", got)
-	}
-	if got := w.Header().Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
-		t.Errorf("Content-Type = %q", got)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil {
-		t.Fatalf("body %q: %v", w.Body.String(), err)
-	}
-	for _, k := range []string{"sampled_at", "age_seconds", "interval_seconds", "platform", "cpu", "load", "memory", "disks", "container", "process", "host_uptime_seconds"} {
-		if _, ok := raw[k]; !ok {
-			t.Errorf("missing key %q", k)
-		}
-	}
-	if len(raw) != 11 {
-		t.Errorf("%d keys, want 11: %s", len(raw), w.Body.String())
-	}
-	var out systemResourcesResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-		t.Fatal(err)
-	}
-	if out.Platform.OS != runtime.GOOS || out.Platform.Supported != (runtime.GOOS == "linux") {
-		t.Errorf("platform = %+v", out.Platform)
-	}
-	if out.Process.PID != os.Getpid() || out.Process.Goroutines == 0 || out.Process.HeapAllocBytes == 0 || out.Disks == nil {
-		t.Errorf("process = %+v disks = %v", out.Process, out.Disks)
-	}
-	if _, err := time.Parse(time.RFC3339, out.SampledAt); err != nil {
-		t.Errorf("sampled_at %q: %v", out.SampledAt, err)
-	}
-	if runtime.GOOS == "linux" && (out.CPU == nil || out.Memory == nil || out.Memory.TotalBytes == 0 || out.Load == nil) {
-		t.Errorf("linux host sections missing: %s", w.Body.String())
 	}
 }

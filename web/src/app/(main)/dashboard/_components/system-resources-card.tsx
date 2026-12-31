@@ -242,7 +242,7 @@ function Meters({ resources }: { resources: SystemResources }) {
 
 /**
  * Dashboard card: host CPU, memory, disk and load, the limits of the container
- * the server runs in, and the server process. Refreshes every 5 s; `paused`
+ * the server runs in, and the server process. Streams every 5 s; `paused`
  * is owned by the page so the header indicator stops with it.
  */
 export function SystemResourcesCard({
@@ -252,15 +252,17 @@ export function SystemResourcesCard({
   paused: boolean;
   onPausedChange: (paused: boolean) => void;
 }) {
-  const query = useSystemResources({ paused });
-  const resources = query.data;
+  const { data: resources, disconnected, fetching, refresh } = useSystemResources({ paused });
+  // While paused nothing reconnects; only a manual refresh tries again.
+  const unavailable = t("System resources are unavailable: {error}", {
+    error: paused ? t("Connection lost") : t("Reconnecting…"),
+  });
   const level = worstResourceLevel(resources);
   const stale = resources !== undefined && resources.age_seconds > RESOURCE_STALE_SECONDS;
 
   let status = "";
-  // A failed refresh keeps the earlier values on screen, so say that they are not current.
-  if (resources && query.isError)
-    status = t("System resources are unavailable: {error}", { error: query.error.message });
+  // A lost connection keeps the earlier values on screen, so say that they are not current.
+  if (resources && disconnected) status = unavailable;
   else if (resources && stale) status = t("Data is {seconds}s old", { seconds: Math.round(resources.age_seconds) });
   else if (resources)
     status = t("Updated {time}", { time: new Date(resources.sampled_at).toLocaleTimeString(intlLocale) });
@@ -284,14 +286,14 @@ export function SystemResourcesCard({
         </div>
       </>
     );
-  } else if (query.isError) {
+  } else if (disconnected) {
     body = (
       <div
         role="alert"
         className="flex flex-wrap items-center justify-between gap-2 py-4 text-muted-foreground text-xs"
       >
-        <span>{t("System resources are unavailable: {error}", { error: query.error.message })}</span>
-        <Button variant="outline" size="xs" onClick={() => void query.refetch()} disabled={query.isFetching}>
+        <span>{unavailable}</span>
+        <Button variant="outline" size="xs" onClick={refresh} disabled={fetching}>
           {t("Retry")}
         </Button>
       </div>
@@ -322,7 +324,7 @@ export function SystemResourcesCard({
           <span
             className={cn(
               "text-[10px] text-muted-foreground tabular-nums",
-              (stale || query.isError) && "text-amber-400",
+              (stale || disconnected) && "text-amber-400",
             )}
           >
             {status}
@@ -340,8 +342,8 @@ export function SystemResourcesCard({
           <Button
             variant="ghost"
             size="icon-xs"
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
+            onClick={refresh}
+            disabled={fetching}
             aria-label={t("Refresh")}
             title={t("Refresh")}
           >
@@ -358,11 +360,11 @@ export function SystemResourcesCard({
 /**
  * Compact summary for the dashboard header: CPU, memory and the fullest disk,
  * tinted by the worst level. Renders nothing until there is something to
- * summarise (first load, a read error, a server that is not on Linux).
+ * summarise (first load, a lost connection, a server that is not on Linux).
  */
 export function SystemResourcesIndicator({ paused }: { paused: boolean }) {
-  const { data: resources, isError } = useSystemResources({ paused });
-  if (isError || !resources?.platform.supported) return null;
+  const { data: resources, disconnected } = useSystemResources({ paused });
+  if (disconnected || !resources?.platform.supported) return null;
   const level = worstResourceLevel(resources);
   if (!level) return null;
   const cpu = formatPercent(resources.cpu?.percent, 0);

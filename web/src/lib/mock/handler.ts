@@ -2131,9 +2131,6 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/workspace/list") return D.workspaceList(q.get("path") ?? "");
   if (path === "/workspace/read") return D.workspaceRead(q.get("path") ?? "");
 
-  // Must match explicitly: the read fallback answers [] for any path ending in "s".
-  if (path === "/system/resources" && m === "GET") return D.systemResources();
-
   // ── stats ──
   if (path === "/stats") {
     return D.stats(task, { tasks: mockTasks, findings: mockFindings, activeTask: mockActiveTask });
